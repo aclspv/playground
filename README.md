@@ -3,9 +3,9 @@ aclspv playground
 
 A static WebAssembly playground for `aclspv::essential`:
 
-* `compile.html` — write annotated C, compile to SPIR-V, inspect the module
+* `compile.html`; write annotated C, compile to SPIR-V, inspect the module
   (disassembly, words, validation via SPIRV-Tools)
-* `vfx.html` — write an aclspv fragment shader, run it live on WebGL2
+* `vfx.html`; write an aclspv fragment shader, run it live on WebGL2
   (SPIR-V -> GLSL ES 3.00 via SPIRV-Cross)
 
 Layout
@@ -24,15 +24,17 @@ Layout
       compile.html      the compile page
       vfx.html          the vfx (shader art) page
       gen-license.py    renders essential's LICENSE as license.html
+      gen-icon.sh       renders the logo example -> favicon assets
       smoke.mjs         headless harness: node src/smoke.mjs shader.c ...
       build.sh          build everything + assemble the static site
       build-support.sh  build support_fixed.a (patched libLLVMSupport.a)
       build-spirv-tools.sh  build spirv-tools wasm (disassembler/validator)
       build-spirv-cross.sh  build spirv-cross wasm (SPIR-V -> GLSL)
 
-    out/   generated static site — serve this directory as-is
+    out/   generated static site; serve this directory as-is
       index.html compile.html vfx.html license.html
       app.js vfx.js worker-boot.js spvclient.js vfxclient.js
+      favicon.ico favicon-32.png favicon-192.png favicon-512.png apple-touch-icon.png
       LICENSE
       worker.js worker.wasm
       spirv-tools.js spirv-tools.wasm
@@ -90,7 +92,7 @@ GLSL ES 3.00 matches fragment inputs to vertex outputs by NAME (a `layout`
 qualifier on fragment inputs is not allowed in `#version 300 es`).
 SPIRV-Cross names the fragment inputs `_<id>` (aclspv emits no OpName for
 variables); `spvc-glue.c` also reports them (`spvcglue_inputs`) so `vfx.js`
-builds a vertex-shader `out <type> <name>` with the same name — `in vec2 _25`
+builds a vertex-shader `out <type> <name>` with the same name; `in vec2 _25`
 matches `out vec2 _25`. the vfx driver feeds locations 0..4 from uv / time /
 pointer + keyboard state (see the contract above); integer inputs carry `_Flat`,
 so the vertex shader emits `flat out int` for them.
@@ -101,7 +103,7 @@ License
 `aclspv::essential` (and the `LICENSE` in `out/`, copied from it) is
 Apache-2.0 WITH LLVM-exception. The other aclspv repositories differ:
 `aclspv`, `acli` and `LearnVulkan` are GPL-3.0-or-later, `SPIRV-Headers` is
-Apache-2.0 — see the org profile README.
+Apache-2.0; see the org profile README.
 
 Notes
 -----

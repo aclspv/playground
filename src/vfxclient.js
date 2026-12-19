@@ -4,7 +4,7 @@
 //   toGlsl(words)       -> GLSL ES 3.00 source ('#error ...' on failure)
 //   stageInputs(words)  -> [{id, loc, name}] the fragment's stage inputs, with
 //                          the name SPIRV-Cross generated in the GLSL (`_<id>`)
-//                          — the vertex shader must use the same name for its
+//                         ; the vertex shader must use the same name for its
 //                          matching `out` (GLSL ES 3.00 matches by name).
 
 import createSpvc from './spirv-cross.js';

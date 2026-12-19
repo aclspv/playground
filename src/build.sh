@@ -126,6 +126,8 @@ emcc -O0 "$src/worker.c" \
 cp "$src/index.html" "$src/compile.html" "$src/vfx.html" \
    "$src/app.js" "$src/vfx.js" \
    "$src/worker-boot.js" "$src/spvclient.js" "$src/vfxclient.js" \
+   "$src/favicon.ico" "$src/favicon-32.png" "$src/favicon-192.png" \
+   "$src/favicon-512.png" "$src/apple-touch-icon.png" \
    "$out/"
 
 # license: copy the project LICENSE and render it as a page

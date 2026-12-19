@@ -1,17 +1,21 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>aclspv</title>
-<style>
-	:root {
-		--bg: #14161a; --panel: #1c1f24; --line: #2a2f37; --text: #d7dce3;
-		--dim: #8b94a1; --accent: #7aa2f7; --good: #9ece6a; --bad: #f7768e;
-	}
-	* { box-sizing: border-box; }
-	html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
-		font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>aclspv</title>
+		<link rel="icon" href="./favicon.ico" sizes="any">
+		<link rel="icon" type="image/png" href="./favicon-32.png" sizes="32x32">
+		<link rel="icon" type="image/png" href="./favicon-192.png" sizes="192x192">
+		<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+		<style>
+:root {
+	--bg: #14161a; --panel: #1c1f24; --line: #2a2f37; --text: #d7dce3;
+	--dim: #8b94a1; --accent: #7aa2f7; --good: #9ece6a; --bad: #f7768e;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
+	font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 	body { display: flex; flex-direction: column; align-items: center; padding: 48px 20px; }
 	header { text-align: center; margin-bottom: 8px; }
 	header h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .2px; }
@@ -19,169 +23,176 @@
 	main { width: 100%; max-width: 780px; }
 	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
 		gap: 18px; margin-top: 28px; }
-	a.card { display: block; text-decoration: none; color: inherit; background: var(--panel);
-		border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px;
-		transition: border-color .12s, transform .12s; }
+a.card { display: block; text-decoration: none; color: inherit; background: var(--panel);
+	border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px;
+	transition: border-color .12s, transform .12s; }
 	a.card:hover { border-color: var(--accent); transform: translateY(-1px); }
 	.card h2 { margin: 0 0 6px; font-size: 16px; color: var(--accent); }
 	.card p { margin: 0; color: var(--dim); font-size: 13px; }
 	.card .tag { display: inline-block; margin-top: 12px; font-size: 11px;
 		color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
 
-	section.about { margin-top: 40px; background: var(--panel); border: 1px solid var(--line);
-		border-radius: 10px; padding: 22px 26px; }
+section.about { margin-top: 40px; background: var(--panel); border: 1px solid var(--line);
+	border-radius: 10px; padding: 22px 26px; }
 	section.about h2 { font-size: 15px; margin: 0 0 10px; }
 	section.about p { margin: 0 0 10px; color: #c3cad4; font-size: 13.5px; }
 	section.about p:last-child { margin-bottom: 0; }
 	section.about code { font: 12.5px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 		background: #12141a; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
-	section.about a { color: var(--accent); }
-	section.about h2 a { text-decoration: none; }
-	ul.features { margin: 10px 0 0; padding: 0 0 0 18px; color: #c3cad4; font-size: 13.5px; }
-	ul.features li { margin: 4px 0; }
-	.lic { font-size: 11px; color: var(--dim); border: 1px solid var(--line);
-		border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+section.about a { color: var(--accent); }
+section.about h2 a { text-decoration: none; }
+ul.features { margin: 10px 0 0; padding: 0 0 0 18px; color: #c3cad4; font-size: 13.5px; }
+ul.features li { margin: 4px 0; }
+.lic { font-size: 11px; color: var(--dim); border: 1px solid var(--line);
+	border-radius: 4px; padding: 0 5px; white-space: nowrap; }
 
 	nav.links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 	nav.links a { text-decoration: none; color: var(--text); font-size: 12.5px;
 		background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
 		padding: 6px 12px; transition: border-color .12s; }
-	nav.links a:hover { border-color: var(--accent); color: var(--accent); }
-	nav.links a.support { border-color: #4b3b6b; }
-	nav.links a.support:hover { border-color: var(--bad); color: var(--bad); }
-	footer { margin-top: 36px; color: var(--dim); font-size: 11.5px; text-align: center; }
-	footer a { color: var(--dim); }
-</style>
-</head>
-<body>
-<header>
-	<h1>aclspv</h1>
-	<p>annotated C &rarr; SPIR-V &rarr; GLSL, in WebAssembly</p>
-</header>
-<main>
-	<div class="cards">
-		<a class="card" href="./compile.html">
-			<h2>Compile and Inspect.</h2>
-			<p>Write annotated C, compile it to SPIR-V with aclspv, and inspect the
-			   generated module (disassembly, words, validation).</p>
-			<span class="tag">aclspv &middot; spirv-tools</span>
-		</a>
-		<a class="card" href="./vfx.html">
-			<h2>Compile and Play.</h2>
-			<p>Write a fragment shader, compile it through aclspv and
-			   SPIRV-Cross, and run it live on a WebGL2 canvas.</p>
-			<span class="tag">aclspv &middot; spirv-cross &middot; webgl2</span>
-		</a>
-	</div>
+nav.links a:hover { border-color: var(--accent); color: var(--accent); }
+nav.links a.support { border-color: #4b3b6b; }
+nav.links a.support:hover { border-color: var(--bad); color: var(--bad); }
+footer { margin-top: 36px; color: var(--dim); font-size: 11.5px; text-align: center; }
+footer a { color: var(--dim); }
+		</style>
+	</head>
+	<body>
+		<header>
+			<pre>
+	     _                
+   __ _  ___| |___ _ ____   __
+  / _` |/ __| / __| '_ \ \ / /
+ | (_| | (__| \__ \ |_) \ V / 
+  \__,_|\___|_|___/ .__/ \_/  
+		  |_|         
+			</pre>
+			<p>annotated C &rarr; SPIR-V &rarr; GLSL, in WebAssembly</p>
+		</header>
+		<main>
+			<div class="cards">
+				<a class="card" href="./compile.html">
+					<h2>Compile and Inspect.</h2>
+					<p>Write annotated C, compile it to SPIR-V with aclspv, and inspect the
+					generated module (disassembly, words, validation).</p>
+					<span class="tag">aclspv &middot; spirv-tools</span>
+				</a>
+				<a class="card" href="./vfx.html">
+					<h2>Compile and Play.</h2>
+					<p>Write a fragment shader, compile it through aclspv and
+					SPIRV-Cross, and run it live on a WebGL2 canvas.</p>
+					<span class="tag">aclspv &middot; spirv-cross &middot; webgl2</span>
+				</a>
+			</div>
 
-	<section class="about">
-		<h2>What is this?</h2>
-		<p><strong>aclspv</strong> is an experimental compiler that turns annotated
-		   C-family source into SPIR-V, the portable GPU intermediate representation
-		   shared by Vulkan and OpenCL. You add annotations for the entry point,
-		   storage class, locations and built-ins, and aclspv lowers the C through
-		   clang's AST into a SPIR-V module — Vulkan/shader lane or OpenCL/kernel
-		   lane, depending on the chosen memory model.</p>
-		<p>The project lives on the <strong><a
-		   href="https://github.com/aclspv/" target="_blank" rel="noopener">aclspv</a></strong>
-		   GitHub organisation. This page is the <strong>aclspv::essential</strong>
-		   compiler (plus libclang, SPIRV-Tools and SPIRV-Cross) compiled to
-		   WebAssembly and running entirely in your browser. Nothing leaves the
-		   page — the shader source is compiled locally.</p>
-		<ul class="features">
-			<li><strong>Compile</strong> — edit annotated C, compile to SPIR-V, read the
-			    SPIRV-Tools disassembly, the raw word stream, and the validator result.
-			    Pick the SPIR-V version, memory model and addressing model.</li>
-			<li><strong>VFX</strong> — compile a <code>_Fragment</code> shader, convert the
-			    SPIR-V to GLSL ES 3.00 with SPIRV-Cross, and run it on a WebGL2 canvas
-			    with live <code>uv</code>, <code>time</code>, mouse and keyboard inputs.</li>
-		</ul>
-	</section>
+			<section class="about">
+				<h2>What is this?</h2>
+				<p><strong>aclspv</strong> is an experimental compiler that turns annotated
+				C-family source into SPIR-V, the portable GPU intermediate representation
+				shared by Vulkan and OpenCL. You add annotations for the entry point,
+				storage class, locations and built-ins, and aclspv lowers the C through
+				clang's AST into a SPIR-V module; Vulkan/shader lane or OpenCL/kernel
+				lane, depending on the chosen memory model.</p>
+				<p>The project lives on the <strong><a
+										    href="https://github.com/aclspv/" target="_blank" rel="noopener">aclspv</a></strong>
+				GitHub organisation. This page is the <strong>aclspv::essential</strong>
+				compiler (plus libclang, SPIRV-Tools and SPIRV-Cross) compiled to
+				WebAssembly and running entirely in your browser. Nothing leaves the
+				page; the shader source is compiled locally.</p>
+				<ul class="features">
+					<li><strong>Compile</strong>; edit annotated C, compile to SPIR-V, read the
+						SPIRV-Tools disassembly, the raw word stream, and the validator result.
+						Pick the SPIR-V version, memory model and addressing model.</li>
+					<li><strong>VFX</strong>; compile a <code>_Fragment</code> shader, convert the
+						SPIR-V to GLSL ES 3.00 with SPIRV-Cross, and run it on a WebGL2 canvas
+						with live <code>uv</code>, <code>time</code>, mouse and keyboard inputs.</li>
+				</ul>
+			</section>
 
-	<section class="about">
-		<h2><a href="https://github.com/aclspv/" target="_blank" rel="noopener">Find the project on GitHub.</a></h2>
-		<p>The GitHub organisation for the project — the compiler, the study
-		   project and the supporting tools live here. The main repositories:</p>
-		<ul class="features">
-			<li><strong>aclspv/essential</strong> — the core: <em>Annotated C-family
-			    Language &rarr; SPIR-V compiler</em>, a source library for embedding
-			    in tools like this one. <span class="lic">Apache-2.0 WITH LLVM-exception</span></li>
-			<li><strong>aclspv/aclspv</strong> — the main project repository.
-			    <span class="lic">GPL-3.0-or-later</span></li>
-			<li><strong>aclspv/acli</strong> — global features for the CLI tools to come.
-			    <span class="lic">GPL-3.0-or-later</span></li>
-			<li><strong>aclspv/LearnVulkan</strong> — the Vulkan study project.
-			    <span class="lic">GPL-3.0-or-later</span></li>
-			<li><strong>aclspv/SPIRV-Headers</strong> — fork of KhronosGroup/SPIRV-Headers.
-			    <span class="lic">Apache-2.0</span></li>
-		</ul>
-	</section>
+			<section class="about">
+				<h2><a href="https://github.com/aclspv/" target="_blank" rel="noopener">Find the project on GitHub.</a></h2>
+				<p>The GitHub organisation for the project; the compiler, the study
+				project and the supporting tools live here. The main repositories:</p>
+				<ul class="features">
+					<li><strong>aclspv/essential</strong>; the core, the <em>Annotated C-family
+							Language &rarr; SPIR-V compiler</em>, a source library for embedding
+						in tools like this one. <span class="lic">Apache-2.0 WITH LLVM-exception</span></li>
+					<li><strong>aclspv/aclspv</strong>; the main project repository.
+						<span class="lic">GPL-3.0-or-later</span></li>
+					<li><strong>aclspv/acli</strong>; global features for the CLI tools to come.
+						<span class="lic">GPL-3.0-or-later</span></li>
+					<li><strong>aclspv/LearnVulkan</strong>; the Vulkan study project.
+						<span class="lic">GPL-3.0-or-later</span></li>
+					<li><strong>aclspv/SPIRV-Headers</strong>; fork of KhronosGroup/SPIRV-Headers.
+						<span class="lic">Apache-2.0</span></li>
+				</ul>
+			</section>
 
-	<section class="about">
-		<h2><a href="https://github.com/aclspv/LearnVulkan" target="_blank" rel="noopener">Learn Vulkan with a brand-new shader language.</a></h2>
-		<p>Would you like to run Vulkan &mdash; not just talk about it &mdash; and write
-		   shaders in an experimental language of your own? <strong>LearnVulkan</strong>
-		   is a group study project that walks the Vulkan API from the ground up, in
-		   the spirit of the widely known LearnOpenGL. Every explanation is written
-		   for Vulkan, not translated from OpenGL: follow a topic, see why the API is
-		   shaped that way, then write it yourself and get it reviewed.</p>
-		<p>The shaders are written in <strong>aclspv::essential</strong> &mdash;
-		   annotated C-family source compiled to SPIR-V, instead of GLSL. You are
-		   not reading about a new shader language; you are using it to put a
-		   triangle on the screen, then a camera, then a lit scene. The compiler
-		   grows with the project, so every shader you write is a real test of the
-		   language.</p>
-		<p>Nobody is expected to know the material before a topic is started: pick a
-		   topic, read the LearnOpenGL page for the <em>why</em>, implement the Vulkan
-		   version, write down what turned out to be different, and open a pull
-		   request to review another member's work. The first window is still to be
-		   opened &mdash; take a topic and be the one who opens it. Contributions are
-		   welcome.</p>
-		<ul class="features">
-			<li><strong>Take a topic and write it yourself</strong> &mdash; the maintainer
-			    opens an issue indexing a LearnOpenGL topic and you volunteer for it;
-			    <code>list/&lt;topic&gt;/</code> is the directory (and executable) you
-			    create for your work. Topics are not handed out finished &mdash; that
-			    is the point.</li>
-			<li><strong>Read</strong> <a href="https://github.com/aclspv/LearnVulkan/blob/master/CONTRIBUTING.adoc" target="_blank" rel="noopener">CONTRIBUTING.adoc</a>
-			    &mdash; the study-group rules: one topic per branch, a review from another
-			    member, no code copied from LearnOpenGL.</li>
-			<li><strong>Build</strong> &mdash; CMake &ge; 3.10, a Vulkan loader and headers, GLFW 3;
-			    <code>cmake -S . -B build &amp;&amp; cmake --build build</code>, then run
-			    <code>./build/&lt;topic&gt;</code>.</li>
-		</ul>
-	</section>
+			<section class="about">
+				<h2><a href="https://github.com/aclspv/LearnVulkan" target="_blank" rel="noopener">Learn Vulkan with a brand-new shader language.</a></h2>
+				<p>Would you like to run Vulkan &mdash; not just talk about it &mdash; and write
+				shaders in an experimental language of your own? <strong>LearnVulkan</strong>
+				is a group study project that walks the Vulkan API from the ground up, in
+				the spirit of the widely known LearnOpenGL. Every explanation is written
+				for Vulkan, not translated from OpenGL: follow a topic, see why the API is
+				shaped that way, then write it yourself and get it reviewed.</p>
+				<p>The shaders are written in <strong>aclspv::essential</strong> &mdash;
+				annotated C-family source compiled to SPIR-V, instead of GLSL. You are
+				not reading about a new shader language; you are using it to put a
+				triangle on the screen, then a camera, then a lit scene. The compiler
+				grows with the project, so every shader you write is a real test of the
+				language.</p>
+				<p>Nobody is expected to know the material before a topic is started: pick a
+				topic, read the LearnOpenGL page for the <em>why</em>, implement the Vulkan
+				version, write down what turned out to be different, and open a pull
+				request to review another member's work. The first window is still to be
+				opened &mdash; take a topic and be the one who opens it. Contributions are
+				welcome.</p>
+				<ul class="features">
+					<li><strong>Take a topic and write it yourself</strong> &mdash; the maintainer
+						opens an issue indexing a LearnOpenGL topic and you volunteer for it;
+						<code>list/&lt;topic&gt;/</code> is the directory (and executable) you
+						create for your work. Topics are not handed out finished &mdash; that
+						is the point.</li>
+					<li><strong>Read</strong> <a href="https://github.com/aclspv/LearnVulkan/blob/master/CONTRIBUTING.adoc" target="_blank" rel="noopener">CONTRIBUTING.adoc</a>
+						&mdash; the study-group rules: one topic per branch, a review from another
+						member, no code copied from LearnOpenGL.</li>
+					<li><strong>Build</strong> &mdash; CMake &ge; 3.10, a Vulkan loader and headers, GLFW 3;
+						<code>cmake -S . -B build &amp;&amp; cmake --build build</code>, then run
+						<code>./build/&lt;topic&gt;</code>.</li>
+				</ul>
+			</section>
 
 
-	<section class="about">
-		<h2><a href="https://ko-fi.com/dalmurii" target="_blank" rel="noopener">&#9749; Support the project on Ko-fi.</a></h2>
-		<p>aclspv is developed by <strong>dalmurii</strong>. If the compiler or this
-		   playground is useful to you, you can support the work on Ko-fi — a small
-		   tip helps keep the project going.</p>
-	</section>
+			<section class="about">
+				<h2><a href="https://ko-fi.com/dalmurii" target="_blank" rel="noopener">&#9749; Support the project on Ko-fi.</a></h2>
+				<p>aclspv is developed by <strong>dalmurii</strong>. If the compiler or this
+				playground is useful to you, you can support the work on Ko-fi; a small
+				tip helps keep the project going.</p>
+			</section>
 
-	<section class="about">
-		<h2><a href="./license.html">Read the license.</a></h2>
-		<p><strong>aclspv::essential</strong> (the compiler core this playground embeds) is
-		   licensed under the <strong>Apache License 2.0 with the LLVM Exceptions</strong>.
-		   The other repositories of the organisation are licensed separately:
-		   <code>aclspv</code>, <code>acli</code> and <code>LearnVulkan</code> are
-		   GPL-3.0-or-later; <code>SPIRV-Headers</code> is Apache-2.0.</p>
-		<p><a href="./license.html">Read the full license &rarr;</a>
-		   &nbsp;&middot;&nbsp; <a href="./LICENSE" download="LICENSE">download LICENSE</a>
-		   &nbsp;&middot;&nbsp; <a href="https://github.com/aclspv/.github/blob/master/profile/README.md" target="_blank" rel="noopener">repo licences</a></p>
-	</section>
+			<section class="about">
+				<h2><a href="./license.html">Read the license.</a></h2>
+				<p><strong>aclspv::essential</strong> (the compiler core this playground embeds) is
+				licensed under the <strong>Apache License 2.0 with the LLVM Exceptions</strong>.
+				The other repositories of the organisation are licensed separately:
+				<code>aclspv</code>, <code>acli</code> and <code>LearnVulkan</code> are
+				GPL-3.0-or-later; <code>SPIRV-Headers</code> is Apache-2.0.</p>
+				<p><a href="./license.html">Read the full license &rarr;</a>
+				&nbsp;&middot;&nbsp; <a href="./LICENSE" download="LICENSE">download LICENSE</a>
+				&nbsp;&middot;&nbsp; <a href="https://github.com/aclspv/.github/blob/master/profile/README.md" target="_blank" rel="noopener">repo licences</a></p>
+			</section>
 
-	<nav class="links">
-		<a href="https://github.com/aclspv/" target="_blank" rel="noopener">GitHub</a>
-		<a class="support" href="https://ko-fi.com/dalmurii" target="_blank" rel="noopener">Ko-fi</a>
-		<a href="./license.html">License</a>
-	</nav>
-</main>
-<footer>
-	aclspv playground &middot; static, client-side WebAssembly &middot;
-	<a href="https://github.com/aclspv/" target="_blank" rel="noopener">source</a> &middot;
-	<a href="./license.html">License (Apache-2.0 + LLVM exceptions)</a>
-</footer>
-</body>
+			<nav class="links">
+				<a href="https://github.com/aclspv/" target="_blank" rel="noopener">GitHub</a>
+				<a class="support" href="https://ko-fi.com/dalmurii" target="_blank" rel="noopener">&#9749;  Ko-fi</a>
+				<a href="./license.html">License</a>
+			</nav>
+		</main>
+		<footer>
+			aclspv playground &middot; static, client-side WebAssembly &middot;
+			<a href="https://github.com/aclspv/" target="_blank" rel="noopener">source</a> &middot;
+			<a href="./license.html">License (Apache-2.0 + LLVM exceptions)</a>
+		</footer>
+	</body>
 </html>
