@@ -7,6 +7,8 @@ import { disassemble, validate } from './spvclient.js';
 import { attachEditor, paintPre } from './hl.js';
 import { createLspClient } from './lspclient.js';
 import { attachLsp } from './lspui.js';
+import { wireSettingInputs } from './settings.js';
+import { attachVim } from './vim.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -187,8 +189,15 @@ void fs_main(
 `;
 
 srcEl.value = SAMPLE;
+wireSettingInputs();
 const editor = attachEditor(srcEl, 'c');
 lspEditor = attachLsp(editor, lsp, 'shader.c');
+attachVim(editor, {
+	compile: () => doCompile(),
+	docAtCaret: (line, col) => lspEditor.docAtCaret(line, col),
+	command: (c) => (/^(?:e|edit|tabn|tabp|tabnext|tabprevious)\b/.test(c)
+		? 'E: no examples on this page; see vfx.html' : false),
+});
 compileBtn.addEventListener('click', doCompile);
 srcEl.addEventListener('keydown', (e) => {
 	if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doCompile(); }

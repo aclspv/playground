@@ -13,6 +13,8 @@ import { disassemble } from './spvclient.js';
 import { attachEditor, paintPre } from './hl.js';
 import { createLspClient } from './lspclient.js';
 import { attachLsp } from './lspui.js';
+import { wireSettingInputs } from './settings.js';
+import { attachVim } from './vim.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -586,10 +588,42 @@ async function selectExample(ex) {
 	await doCompile();
 }
 
+// vim command line: `:e <example>`, `:tabn`, `:tabp` move between examples.
+// returns true when handled, a string for an error message, false otherwise.
+function exampleCommand(c) {
+	const names = () => EXAMPLES.map(e => e.id).join(', ');
+	const m = c.match(/^(?:e|edit)(?:\s+(.*))?$/);
+	if (m) {
+		const name = (m[1] || '').trim();
+		if (!name) return 'E: usage: :e <example> (' + names() + ')';
+		const ex = EXAMPLES.find(e => e.id === name) || EXAMPLES.find(e => e.id.startsWith(name));
+		if (!ex) return 'E: no example named ' + name + ' (' + names() + ')';
+		selectExample(ex);
+		return true;
+	}
+	if (c === 'tabn' || c === 'tabnext') {
+		const i = EXAMPLES.indexOf(currentExample);
+		selectExample(EXAMPLES[(i + 1) % EXAMPLES.length]);
+		return true;
+	}
+	if (c === 'tabp' || c === 'tabprevious' || c === 'tabN') {
+		const i = EXAMPLES.indexOf(currentExample);
+		selectExample(EXAMPLES[(i - 1 + EXAMPLES.length) % EXAMPLES.length]);
+		return true;
+	}
+	return false;
+}
+
 renderExamples();
 srcEl.value = SAMPLE;
+wireSettingInputs();
 const editor = attachEditor(srcEl, 'c');
 lspEditor = attachLsp(editor, lsp, 'shader.c');
+attachVim(editor, {
+	compile: () => doCompile(),
+	docAtCaret: (line, col) => lspEditor.docAtCaret(line, col),
+	command: exampleCommand,
+});
 resizeCanvas();
 currentExample = EXAMPLES[0];
 markExample();

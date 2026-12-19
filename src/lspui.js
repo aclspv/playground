@@ -4,12 +4,19 @@
 //                 diagnostics bar under it (click to jump to the first one).
 //                 the diagnostics are aclspv's own acldiag records.
 //   hover         a tooltip at the pointer: kind, name, type, where defined.
+//                 with vim keys on, the pointer hover is off: the document is
+//                 shown only by `K` in NORMAL mode (vim.js docAtCaret). a
+//                 macro name shows its #define and how the preprocessor
+//                 inflates it. the tooltip goes away as soon as the text
+//                 cursor moves.
 //   definition    F12 or Ctrl+Click / Cmd+Click. jumps only inside the edited
 //                 file; a symbol declared in an included header reports
 //                 `external` and just shows a note (no outer-file goto).
 //   completion    Ctrl+Space: a list at the caret (Up/Down, Enter/Tab, Esc).
 //
 // the client talks to the worker (modeled on the LSP: see lspclient.js).
+
+import { getSetting } from './settings.js';
 
 const TAB = 4;
 
@@ -201,23 +208,60 @@ export function attachLsp(editor, client, uri) {
 	}
 	function hideTip() { tip.classList.remove('show'); }
 
+	function docHtml(r) {
+		const lines = [];
+		lines.push('<b>' + esc(r.kind || 'symbol') + '</b> <code>' + esc(r.name || '') + '</code>');
+		if (r.kind === 'macro') {
+			if (r.def) lines.push('<code>' + esc(r.def) + '</code>');
+			if (r.expanded) lines.push('expands to <code>' + esc(r.expanded) + '</code>');
+			if (r.file) lines.push('defined in <code>' + esc(r.file) + (r.line ? ':' + (r.line + 1) : '') + '</code>');
+			return lines.join('<br>');
+		}
+		if (r.type) lines.push('type: <code>' + esc(r.type) + '</code>');
+		if (r.inFile) lines.push('defined at line ' + (r.line + 1));
+		else if (r.file) lines.push('declared in <code>' + esc(r.file) + '</code>');
+		return lines.join('<br>');
+	}
+
 	function hoverFromMouse(ev) {
 		clearTimeout(hoverTimer);
+		// with vim keys on the document is shown only by `K` in NORMAL mode
+		if (getSetting('vimKeys')) return;
 		const m = metrics(ta);
 		const pos = posFromMouse(ta, ev, m);
 		hoverTimer = setTimeout(async () => {
 			const req = ++hoverReq;
 			try {
 				const r = await client.request('textDocument/hover', { uri, line: pos.line, col: pos.col });
-				if (req !== hoverReq || !r || !r.ok) return;
-				const lines = [];
-				lines.push('<b>' + esc(r.kind || 'symbol') + '</b> <code>' + esc(r.name || '') + '</code>');
-				if (r.type) lines.push('type: <code>' + esc(r.type) + '</code>');
-				if (r.inFile) lines.push('defined at line ' + (r.line + 1));
-				else if (r.file) lines.push('declared in <code>' + esc(r.file) + '</code>');
-				showTip(pos.x + 12, pos.y + 16, lines.join('<br>'));
+				if (req !== hoverReq || !r || !r.ok || getSetting('vimKeys')) return;
+				showTip(pos.x + 12, pos.y + 16, docHtml(r));
 			} catch (_) {}
 		}, 160);
+	}
+
+	// the document tooltip goes away the moment the text cursor moves
+	function hideOnMove() { hideTip(); }
+	ta.addEventListener('input', hideOnMove);
+	ta.addEventListener('mousedown', hideOnMove);
+	ta.addEventListener('keydown', (ev) => { if (ev.key !== 'F12') hideTip(); }, true);
+	document.addEventListener('selectionchange', () => { if (document.activeElement === ta) hideTip(); });
+
+	// show the "document" (LSP hover) for the symbol at (line, col) - the vim
+	// `K` binding; the tooltip is placed at the caret's pixel position.
+	async function docAtCaret(line, col) {
+		clearTimeout(hoverTimer);
+		const req = ++hoverReq;
+		try {
+			const r = await client.request('textDocument/hover', { uri, line, col });
+			if (req !== hoverReq) return;
+			if (!r || !r.ok) { showTip(20, 20, 'no document for the symbol under the cursor'); return; }
+			const m = metrics(ta);
+			const x = m.padL + col * m.cw - ta.scrollLeft;
+			const y = m.padT + (line + 1) * m.lh - ta.scrollTop;
+			showTip(Math.max(0, x), y, docHtml(r));
+		} catch (_) {
+			showTip(20, 20, 'document lookup failed');
+		}
 	}
 
 	function esc(s) {
@@ -388,5 +432,6 @@ export function attachLsp(editor, client, uri) {
 			lastText = ta.value;
 		},
 		refresh() { renderDiagnostics(); syncScroll(); },
+		docAtCaret,
 	};
 }

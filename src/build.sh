@@ -131,7 +131,7 @@ emcc -O2 "$src/worker.c" \
 cp "$src/index.html" "$src/compile.html" "$src/vfx.html" \
    "$src/app.js" "$src/vfx.js" \
    "$src/worker-boot.js" "$src/spvclient.js" "$src/vfxclient.js" "$src/hl.js" \
-   "$src/lspclient.js" "$src/lspui.js" \
+   "$src/lspclient.js" "$src/lspui.js" "$src/settings.js" "$src/vim.js" \
    "$src/favicon.ico" "$src/favicon-32.png" "$src/favicon-192.png" \
    "$src/favicon-512.png" "$src/apple-touch-icon.png" \
    "$out/"

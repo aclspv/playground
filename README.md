@@ -25,6 +25,8 @@ Layout
       lspclient.js      tiny LSP-style client over the worker's message channel
       lspui.js          editor side of the LSP: diagnostics marks/bar, hover
                         tooltip, same-file go-to-definition, completion popup
+      settings.js       persisted opt-in options (localStorage) + toolbar toggles
+      vim.js            opt-in vim-like keys and relative-absolute line numbers
       index.html        landing page (links compile + vfx + license)
       compile.html      the compile page
       vfx.html          the vfx (shader art) page
@@ -38,7 +40,7 @@ Layout
 
     out/   generated static site; serve this directory as-is
       index.html compile.html vfx.html license.html
-      app.js vfx.js hl.js lspclient.js lspui.js worker-boot.js spvclient.js vfxclient.js
+      app.js vfx.js hl.js lspclient.js lspui.js settings.js vim.js worker-boot.js spvclient.js vfxclient.js
       favicon.ico favicon-32.png favicon-192.png favicon-512.png apple-touch-icon.png
       LICENSE
       worker.js worker.wasm
@@ -157,7 +159,9 @@ Messages are JSON-RPC-ish over the worker channel: `initialize`,
   rejects/warnings/codes arrive as diag elements (severity, class, code,
   fixes/edits). Underlines are drawn over the editor; the bar under it shows
   the first message and jumps to it on click.
-* **hover** shows the cursor kind, name, type and where it is defined.
+* **hover** shows the cursor kind, name, type and where it is defined; a
+  preprocessor macro shows its `#define` and the expanded (inflated) text,
+  with the call arguments substituted.
 * **definition** is F12 or Ctrl+Click / Cmd+Click; it jumps only inside the
   edited file. A symbol declared in an included header (`aclspv/flt.h`)
   reports `external` and shows `defined in <header>; outside this file, no
@@ -166,6 +170,29 @@ Messages are JSON-RPC-ish over the worker channel: `initialize`,
 
 The LSP parses with the same argv as the compiler (`-I /playground/aclspv-inc`
 plus the mounted clang headers), so the same headers are visible.
+
+Settings (vim keys, relative numbers)
+-------------------------------------
+
+Two opt-in options live in the toolbar of both pages, persisted in
+`localStorage`; both default to **off** (a plain textarea, the original
+behaviour):
+
+* **vim keys**: turning it on enters NORMAL at once (badge shows
+  INSERT/NORMAL/VISUAL/V-LINE); `i`/`a` go to INSERT, `Esc` back to NORMAL.
+  In NORMAL, `K` shows the document for the word under the cursor (the LSP
+  hover info; a macro shows its `#define` and how the preprocessor inflates
+  it), `:` opens a command line: `:w` + Enter compiles (like the Compile
+  button), `:e <example>` / `:tabn` / `:tabp` switch examples on the vfx page.
+  `h j k l`, `w b`, `0 $`, `gg`, `G` move the cursor. `v`/`V` enter VISUAL
+  mode (characters / whole lines): motions extend the selection, `o` swaps
+  the ends, `y` yanks, `d`/`x` deletes, `c` changes, `>`/`<` indent, `p`/`P`
+  paste in NORMAL, `Esc` returns to NORMAL. With vim keys on, the pointer
+  hover is off (the document is only shown by `K`); the document tooltip
+  disappears as soon as the text cursor moves.
+* **rel. numbers**: a gutter that shows the cursor line's absolute line
+  number and, for every other line, its distance from the cursor line
+  (relative-absolute display).
 
 Notes
 -----

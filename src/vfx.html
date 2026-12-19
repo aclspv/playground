@@ -112,6 +112,32 @@
 	.lsp-comp.show { display: block; }
 	.lsp-comp .ci { padding: 2px 10px; cursor: pointer; }
 	.lsp-comp .ci.on { background: #232830; color: var(--accent); }
+	/* opt-in editor options (settings.js / vim.js): checkboxes, line-number
+		gutter, vim mode badge, command line, message */
+	label.opt { cursor: pointer; user-select: none; }
+	label.opt input { accent-color: var(--accent); margin: 0; }
+	.editor > .hl, .editor > textarea { transition: padding-left .0s; }
+	.editor.has-ln > .hl, .editor.has-ln > textarea { padding-left: calc(14px + 48px); }
+	.lnums { position: absolute; left: 0; top: 0; bottom: 0; width: 48px; overflow: hidden;
+		z-index: 3; pointer-events: none; background: var(--panel); border-right: 1px solid var(--line);
+		font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+	.lnums span { position: absolute; right: 6px; color: var(--dim); white-space: nowrap; }
+	.lnums span.cur { color: var(--accent); font-weight: 600; }
+	.vim-badge { display: none; position: absolute; right: 8px; top: 4px; z-index: 4; pointer-events: none;
+		font: 10px/1 ui-monospace, monospace; letter-spacing: .06em; padding: 2px 5px; border-radius: 3px;
+		border: 1px solid var(--line); background: var(--panel); color: var(--dim); }
+	.vim-badge.show { display: block; }
+	.vim-badge.show.normal { color: var(--accent); border-color: var(--accent); }
+	.vim-badge.show.visual { color: var(--good); border-color: var(--good); }
+	.vim-cmd { display: none; position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
+		padding: 3px 10px; background: var(--panel); border-top: 1px solid var(--line);
+		font: 13px/1.4 ui-monospace, monospace; color: var(--text); }
+	.vim-cmd.show { display: block; }
+	.vim-cmd-text { white-space: pre; }
+	.vim-msg { display: none; position: absolute; left: 10px; bottom: 34px; z-index: 5;
+		padding: 2px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+		font: 12px/1.4 ui-monospace, monospace; color: var(--bad); pointer-events: none; }
+	.vim-msg.show { display: block; }
 </style>
 </head>
 <body>
@@ -137,6 +163,8 @@
 					<option value="768">768</option>
 				</select>
 			</label>
+			<label class="opt" title="vim-like keys: Esc to NORMAL, K = document, :w = compile"><input type="checkbox" data-setting="vimKeys"> vim keys</label>
+			<label class="opt" title="relative line numbers: cursor line absolute, others relative"><input type="checkbox" data-setting="relativeNumbers"> rel. numbers</label>
 			<span class="tabs">
 				<button id="tabGlsl" class="on">GLSL</button>
 				<button id="tabSpv">SPIR-V</button>

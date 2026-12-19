@@ -413,7 +413,10 @@ static const char* const s_lsp_argv[] = {
 };
 #define S_LSP_ARGC ((int)(sizeof(s_lsp_argv) / sizeof(s_lsp_argv[0])))
 
+static void s_macros_clear(void);
+
 static void s_lsp_close(void) {
+	s_macros_clear();
 	if(s_lsp_tu) { clang_disposeTranslationUnit(s_lsp_tu); s_lsp_tu = 0; }
 	free(s_lsp_src); s_lsp_src = 0; s_lsp_len = 0;
 }
@@ -435,7 +438,7 @@ int worker_lsp_open(const char* c_src) {
 	uf.Contents = s_lsp_src;
 	uf.Length = (unsigned long)s_lsp_len;
 	cxerr = clang_parseTranslationUnit2(s_lsp_idx, 0, s_lsp_argv, S_LSP_ARGC,
-			&uf, 1, CXTranslationUnit_None, &s_lsp_tu);
+			&uf, 1, CXTranslationUnit_DetailedPreprocessingRecord, &s_lsp_tu);
 	return s_lsp_tu != 0;
 }
 
@@ -644,6 +647,356 @@ done:
 	}
 }
 
+/* ── preprocessor macros: definitions + expansion ────────────────────────────
+ *
+ * The document (hover) for an identifier that names a macro shows its
+ * definition and how the preprocessor inflates it. the macro table is built
+ * once per translation unit from the CXCursor_MacroDefinition cursors the
+ * TU exposes (CXTranslationUnit_DetailedPreprocessingRecord). each definition
+ * is kept as its body text (the extent after the name / parameter list) and
+ * the expander substitutes arguments and recurses through the table. */
+
+typedef struct {
+	char* name;     /* macro name */
+	char* body;     /* normalized replacement text (line continuations folded) */
+	char* params;   /* parameter list inside the parens, "" for object-like */
+	int fn;         /* function-like */
+	char* file;     /* definition file (for the tooltip) */
+	int line;       /* 1-based definition line */
+} s_macro_t;
+
+static s_macro_t* s_macros = 0;
+static int s_num_macros = 0;
+static int s_macros_valid = 0;
+
+static void s_macros_clear(void) {
+	int i;
+	for(i = 0; i < s_num_macros; ++i) {
+		free(s_macros[i].name);
+		free(s_macros[i].body);
+		free(s_macros[i].params);
+		free(s_macros[i].file);
+	}
+	free(s_macros);
+	s_macros = 0;
+	s_num_macros = 0;
+	s_macros_valid = 0;
+}
+
+static char* s_strndup(const char* p, int n) {
+	char* r = (char*)malloc((size_t)n + 1);
+	if(!r) return 0;
+	if(n) memcpy(r, p, (size_t)n);
+	r[n] = 0;
+	return r;
+}
+
+static int s_is_ident_start(char c) {
+	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+}
+static int s_is_ident(char c) {
+	return s_is_ident_start(c) || (c >= '0' && c <= '9');
+}
+
+/* fold `\\\n`, collapse whitespace runs to one space, trim both ends. */
+static char* s_norm_text(const char* p, int n) {
+	char* out = (char*)malloc((size_t)n + 1);
+	int len = 0, i = 0, ws = 0;
+	if(!out) return 0;
+	while(i < n) {
+		char c = p[i];
+		if(c == '\\' && i + 1 < n && (p[i + 1] == '\n' || (p[i + 1] == '\r' && i + 2 < n && p[i + 2] == '\n'))) {
+			i += (p[i + 1] == '\r') ? 3 : 2;
+			continue;
+		}
+		if(c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+			if(len > 0) ws = 1;
+			i++;
+			continue;
+		}
+		if(ws) { out[len++] = ' '; ws = 0; }
+		out[len++] = c;
+		i++;
+	}
+	out[len] = 0;
+	return out;
+}
+
+typedef struct {
+	s_macro_t* list;
+	int cap;
+	int n;
+} s_macro_collect_t;
+
+static enum CXChildVisitResult s_count_macro_visit(CXCursor c, CXCursor parent, CXClientData data) {
+	(void)parent;
+	if(clang_getCursorKind(c) == CXCursor_MacroDefinition && !clang_Cursor_isMacroBuiltin(c))
+		(*(int*)data)++;
+	return CXChildVisit_Continue;
+}
+
+static enum CXChildVisitResult s_collect_macro_visit(CXCursor c, CXCursor parent, CXClientData data) {
+	s_macro_collect_t* col = (s_macro_collect_t*)data;
+	(void)parent;
+	if(clang_getCursorKind(c) != CXCursor_MacroDefinition) return CXChildVisit_Continue;
+	if(clang_Cursor_isMacroBuiltin(c)) return CXChildVisit_Continue;
+	if(col->n >= col->cap) return CXChildVisit_Continue;
+	{
+		CXString sp = clang_getCursorSpelling(c);
+		const char* name = clang_getCString(sp);
+		CXSourceRange ext = clang_getCursorExtent(c);
+		CXSourceLocation sl = clang_getRangeStart(ext), el = clang_getRangeEnd(ext);
+		CXFile f = 0, f2 = 0;
+		unsigned l1 = 0, c1 = 0, o1 = 0, l2 = 0, c2 = 0, o2 = 0;
+		size_t sz = 0;
+		const char* fc = 0;
+		char* raw = 0;
+		char* norm = 0;
+		char* params = 0;
+		int fn = 0;
+		if(!name) { clang_disposeString(sp); return CXChildVisit_Continue; }
+		fn = clang_Cursor_isMacroFunctionLike(c) ? 1 : 0;
+		clang_getSpellingLocation(sl, &f, &l1, &c1, &o1);
+		clang_getSpellingLocation(el, &f2, &l2, &c2, &o2);
+		fc = clang_getFileContents(s_lsp_tu, f, &sz);
+		if(!fc || o2 <= o1 || (int)(o2 - o1) > 8192) raw = 0;
+		else raw = s_strndup(fc + o1, (int)(o2 - o1));
+		if(raw) {
+			int rl = (int)strlen(raw);
+			int i = 0;
+			/* the extent starts with the name; skip it, then optional (params) and whitespace */
+			while(i < rl && raw[i] != ' ' && raw[i] != '\t' && raw[i] != '\n' && raw[i] != '\r' && raw[i] != '(') i++;
+			if(fn && i < rl && raw[i] == '(') {
+				int d = 0, st = i + 1, k = i;
+				while(k < rl) {
+					if(raw[k] == '(') d++;
+					else if(raw[k] == ')') { d--; if(d == 0) break; }
+					k++;
+				}
+				params = s_strndup(raw + st, k - st);
+				i = (k < rl) ? k + 1 : rl;
+			} else {
+				params = s_strndup("", 0);
+			}
+			norm = s_norm_text(raw + i, rl - i);
+			free(raw);
+		}
+		if(norm) {
+			s_macro_t* m = &col->list[col->n];
+			char fnbuf[256];
+			CXString fnm = clang_getFileName(f);
+			const char* fns = clang_getCString(fnm);
+			memset(m, 0, sizeof(*m));
+			m->name = s_strndup(name, (int)strlen(name));
+			m->body = norm;
+			m->params = params ? params : s_strndup("", 0);
+			m->fn = fn;
+			fnbuf[0] = 0;
+			if(fns) { strncpy(fnbuf, fns, sizeof(fnbuf) - 1); fnbuf[sizeof(fnbuf) - 1] = 0; }
+			clang_disposeString(fnm);
+			m->file = s_strndup(fnbuf, (int)strlen(fnbuf));
+			m->line = (int)l1;
+			col->n++;
+		} else {
+			free(params);
+		}
+		clang_disposeString(sp);
+	}
+	return CXChildVisit_Continue;
+}
+
+static void s_macros_build(void) {
+	CXCursor root;
+	int count = 0;
+	s_macro_collect_t col;
+	if(s_macros_valid || !s_lsp_tu) return;
+	s_macros_valid = 1;
+	root = clang_getTranslationUnitCursor(s_lsp_tu);
+	clang_visitChildren(root, s_count_macro_visit, &count);
+	if(count <= 0) return;
+	s_macros = (s_macro_t*)calloc((size_t)count, sizeof(s_macro_t));
+	if(!s_macros) return;
+	col.list = s_macros; col.cap = count; col.n = 0;
+	root = clang_getTranslationUnitCursor(s_lsp_tu);
+	clang_visitChildren(root, s_collect_macro_visit, &col);
+	s_num_macros = col.n;
+}
+
+static const s_macro_t* s_macro_find(const char* name, int n) {
+	int i;
+	for(i = 0; i < s_num_macros; ++i) {
+		if(s_macros[i].name && (int)strlen(s_macros[i].name) == n && !memcmp(s_macros[i].name, name, (size_t)n))
+			return &s_macros[i];
+	}
+	return 0;
+}
+
+/* expand `text` through the macro table into `out` (appended).
+ * handles object-like macros and function-like invocations with arguments;
+ * `stack` guards against self-referential macros; `depth` caps the chain. */
+static void s_expand_text(const char* text, int len, s_buf_t* out,
+		const char* const* stack, int depth) {
+	int i = 0;
+	if(depth > 12) { s_buf_write(out, text, len); return; }
+	while(i < len) {
+		char c = text[i];
+		if(c == '"' || c == '\'') {
+			/* string / char literal: copy verbatim */
+			char q = c;
+			int st = i++;
+			while(i < len) {
+				if(text[i] == '\\' && i + 1 < len) { i += 2; continue; }
+				if(text[i] == q) { i++; break; }
+				i++;
+			}
+			s_buf_write(out, text + st, i - st);
+			continue;
+		}
+		if(c == '/' && i + 1 < len && (text[i + 1] == '/' || text[i + 1] == '*')) {
+			if(text[i + 1] == '/') {
+				int st = i;
+				while(i < len && text[i] != '\n') i++;
+				s_buf_write(out, text + st, i - st);
+				continue;
+			} else {
+				int st = i;
+				i += 2;
+				while(i + 1 < len && !(text[i] == '*' && text[i + 1] == '/')) i++;
+				if(i + 1 < len) i += 2;
+				s_buf_write(out, text + st, i - st);
+				continue;
+			}
+		}
+		if(s_is_ident_start(c)) {
+			int st = i;
+			const s_macro_t* m;
+			int in_stack = 0, k;
+			while(i < len && s_is_ident(text[i])) i++;
+			/* is this identifier a macro? */
+			m = s_macro_find(text + st, i - st);
+			if(m) {
+				for(k = 0; k < depth; ++k) if(stack && stack[k] && !strcmp(stack[k], m->name)) { in_stack = 1; break; }
+			}
+			if(m && !in_stack) {
+				if(m->fn) {
+					/* function-like: only expand when followed by '(' */
+					int j = i;
+					while(j < len && (text[j] == ' ' || text[j] == '\t')) j++;
+					if(j < len && text[j] == '(') {
+						/* parse args up to the matching ')' */
+						int d = 0, a = j + 1, p = j, argst[32], argen[32], nargs = 0;
+						while(p < len) {
+							if(text[p] == '(') d++;
+							else if(text[p] == ')') { d--; if(d == 0) break; }
+							else if(text[p] == ',' && d == 1) {
+								if(nargs < 32) { argst[nargs] = a; argen[nargs] = p; nargs++; }
+								a = p + 1;
+							}
+							p++;
+						}
+						if(p < len && text[p] == ')') {
+							if(nargs < 32) { argst[nargs] = a; argen[nargs] = p; nargs++; }
+							/* substitute params in body */
+							{
+								s_buf_t sub;
+								const char* b = m->body;
+								int bl = (int)strlen(b), bi = 0;
+								memset(&sub, 0, sizeof(sub));
+								while(bi < bl) {
+									if(s_is_ident_start(b[bi])) {
+										int bs = bi;
+										while(bi < bl && s_is_ident(b[bi])) bi++;
+										/* find param index */
+										{
+											int pidx = -1;
+											const char* pp = m->params;
+											int pn = pp ? (int)strlen(pp) : 0, pk = 0;
+											/* walk params */
+											while(pk < pn) {
+												int ps, pe;
+												while(pk < pn && (pp[pk] == ' ' || pp[pk] == '\t' || pp[pk] == ',')) pk++;
+												ps = pk;
+												while(pk < pn && pp[pk] != ',' && pp[pk] != ' ' && pp[pk] != '\t') pk++;
+												pe = pk;
+												if(pe > ps && pe - ps == bi - bs && !memcmp(pp + ps, b + bs, (size_t)(bi - bs))) {
+													/* find this param's arg (paramordinal) */
+													int ord = 0, q2 = 0;
+													while(q2 < ps) { if(pp[q2] == ',') ord++; q2++; }
+													if(ord < nargs) {
+														int as = argst[ord], ae = argen[ord];
+														while(as < ae && (text[as] == ' ' || text[as] == '\t' || text[as] == '\n')) as++;
+														while(ae > as && (text[ae - 1] == ' ' || text[ae - 1] == '\t' || text[ae - 1] == '\n')) ae--;
+														s_buf_write(&sub, text + as, ae - as);
+														pidx = ord;
+													}
+													break;
+												}
+											}
+											if(pidx < 0) s_buf_write(&sub, b + bs, bi - bs);
+										}
+									} else {
+										char ch = b[bi++];
+										s_buf_write(&sub, &ch, 1);
+									}
+								}
+								{
+									const char* stk[16];
+									int sk;
+									for(sk = 0; sk < depth && sk < 15; ++sk) stk[sk] = stack[sk];
+									stk[depth] = m->name;
+									s_expand_text(sub.m_base ? sub.m_base : "", sub.m_len, out, stk, depth + 1);
+									free(sub.m_base);
+								}
+							}
+							i = p + 1;
+							continue;
+						}
+					}
+				} else {
+					const char* stk[16];
+					int sk;
+					for(sk = 0; sk < depth && sk < 15; ++sk) stk[sk] = stack[sk];
+					stk[depth] = m->name;
+					s_expand_text(m->body, (int)strlen(m->body), out, stk, depth + 1);
+					continue;
+				}
+			}
+			/* not a macro: emit the identifier as is */
+			s_buf_write(out, text + st, i - st);
+			continue;
+		}
+		s_buf_write(out, &c, 1);
+		i++;
+	}
+}
+
+/* the identifier under (line, col) in the editor text, copied into buf.
+ * *r_off gets the identifier's offset in the source (the invocation args
+ * after it are read from there). */
+static int s_lsp_ident_at(int c_line, int c_col, char* buf, int cap, int* r_off) {
+	int off = 0, line = 0, i = 0, n = 0;
+	const char* v = s_lsp_src;
+	if(!v) return 0;
+	while(i < s_lsp_len && line < c_line) {
+		if(v[i] == '\n') line++;
+		i++;
+	}
+	off = i + c_col;
+	if(off > s_lsp_len) off = s_lsp_len;
+	/* if the caret is right after an identifier, use the char before it */
+	if(off >= s_lsp_len || !s_is_ident(v[off])) {
+		if(off > 0 && s_is_ident(v[off - 1])) off--;
+		else return 0;
+	}
+	if(!s_is_ident(v[off])) return 0;
+	while(off > 0 && s_is_ident(v[off - 1])) off--;
+	n = 0;
+	while(off + n < s_lsp_len && s_is_ident(v[off + n]) && n < cap - 1) { buf[n] = v[off + n]; n++; }
+	buf[n] = 0;
+	if(r_off) *r_off = off;
+	return n > 0 && s_is_ident_start(buf[0]);
+}
+
 /* a JSON string value into `out`. */
 static void s_lsp_str(s_buf_t* o, const char* k, const char* v) {
 	s_buf_puts(o, ",\""); s_buf_puts(o, k); s_buf_puts(o, "\":\"");
@@ -651,19 +1004,88 @@ static void s_lsp_str(s_buf_t* o, const char* k, const char* v) {
 	s_buf_puts(o, "\"");
 }
 
-/* hover at (line, col): {"ok":true,"kind":"...","name":"...","type":"...","detail":"...",
- *   "line":n,"col":n}  or {"ok":false}. */
+/* the document for a macro at (line, col): the #define and how the
+ * preprocessor inflates it (one step: the definition body expanded through
+ * the macro table). returns 1 and writes JSON into `out` when it handled it. */
+static int s_lsp_macro_hover(int c_line, int c_col, s_buf_t* out) {
+	char ident[128];
+	const s_macro_t* m;
+	s_buf_t exp;
+	char* deftext;
+	int ioff = 0;
+	if(!s_lsp_ident_at(c_line, c_col, ident, (int)sizeof(ident), &ioff)) return 0;
+	s_macros_build();
+	m = s_macro_find(ident, (int)strlen(ident));
+	if(!m) return 0;
+	memset(&exp, 0, sizeof(exp));
+	{
+		const char* stk[16];
+		int k;
+		for(k = 0; k < 16; ++k) stk[k] = 0;
+		if(m->fn) {
+			/* expand the invocation as written at the cursor (the call's
+			 * arguments get substituted), when it is followed by '(' */
+			int j = ioff + (int)strlen(ident);
+			while(j < s_lsp_len && (s_lsp_src[j] == ' ' || s_lsp_src[j] == '\t')) j++;
+			if(j < s_lsp_len && s_lsp_src[j] == '(') {
+				int d = 0, p = j;
+				while(p < s_lsp_len) {
+					if(s_lsp_src[p] == '(') d++;
+					else if(s_lsp_src[p] == ')') { d--; if(d == 0) break; }
+					p++;
+				}
+				if(p < s_lsp_len) {
+					s_expand_text(s_lsp_src + ioff, p + 1 - ioff, &exp, stk, 0);
+				}
+			}
+		}
+		if(!exp.m_base) s_expand_text(m->body ? m->body : "", m->body ? (int)strlen(m->body) : 0, &exp, stk, 0);
+	}
+	/* `#define NAME(params) body` */
+	{
+		s_buf_t d;
+		memset(&d, 0, sizeof(d));
+		s_buf_puts(&d, "#define ");
+		s_buf_puts(&d, m->name);
+		if(m->fn) { s_buf_puts(&d, "("); s_buf_puts(&d, m->params ? m->params : ""); s_buf_puts(&d, ")"); }
+		if(m->body && *m->body) { s_buf_puts(&d, " "); s_buf_puts(&d, m->body); }
+		deftext = d.m_base ? d.m_base : 0;
+	}
+	out->m_len = 0;
+	s_buf_puts(out, "{\"ok\":true");
+	s_lsp_str(out, "kind", "macro");
+	s_lsp_str(out, "name", m->name);
+	s_lsp_str(out, "def", deftext ? deftext : "");
+	s_buf_puts(out, ",\"expanded\":\"");
+	if(exp.m_base && exp.m_len) s_buf_escaped(out, exp.m_base);
+	s_buf_puts(out, "\"");
+	if(m->line) { s_buf_puts(out, ",\"line\":"); s_buf_num(out, (long)m->line - 1); }
+	s_lsp_str(out, "file", m->file ? m->file : "");
+	s_buf_puts(out, ",\"inFile\":false}");
+	free(deftext);
+	free(exp.m_base);
+	return 1;
+}
+
+/* hover at (line, col): {"ok":true,"kind":"...","name":"...","type":"...",
+ *   "line":n,"col":n,"inFile":true}  or {"ok":false}.
+ * a preprocessor macro name gets the macro form (see s_lsp_macro_hover):
+ *   {"ok":true,"kind":"macro","name":"...","def":"#define ...","expanded":"...",
+ *    "line":n,"file":"..."} */
 EMSCRIPTEN_KEEPALIVE
 char* worker_lsp_hover(int c_line, int c_col) {
 	s_buf_t out;
-	CXCursor cur = s_lsp_cursor_at(c_line, c_col);
+	CXCursor cur;
 	CXCursor ref;
 	CXCursor def;
 	CXString kind, name, type;
-	int ok = 0;
 	memset(&out, 0, sizeof(out));
 	s_buf_puts(&out, "{\"ok\":false}");
-	if(!s_lsp_tu || clang_Cursor_isNull(cur) || clang_isInvalid(clang_getCursorKind(cur)))
+	if(!s_lsp_tu) return out.m_base;
+	if(s_lsp_macro_hover(c_line, c_col, &out)) return out.m_base;
+	s_buf_puts(&out, "{\"ok\":false}");
+	cur = s_lsp_cursor_at(c_line, c_col);
+	if(clang_Cursor_isNull(cur) || clang_isInvalid(clang_getCursorKind(cur)))
 		return out.m_base;
 	ref = clang_getCursorReferenced(cur);
 	if(clang_Cursor_isNull(ref)) ref = cur;
@@ -691,12 +1113,10 @@ char* worker_lsp_hover(int c_line, int c_col) {
 			s_buf_puts(&out, ",\"inFile\":false");
 		}
 		s_buf_puts(&out, "}");
-		ok = 1;
 	}
 	clang_disposeString(kind);
 	clang_disposeString(name);
 	clang_disposeString(type);
-	(void)ok;
 	return out.m_base;
 }
 
@@ -783,3 +1203,4 @@ char* worker_lsp_completion(int c_line, int c_col) {
 	clang_disposeCodeCompleteResults(res);
 	return out.m_base;
 }
+
