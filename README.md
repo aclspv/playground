@@ -1,0 +1,68 @@
+aclspv playground
+=================
+
+A static page that compiles annotated C shader source to SPIR-V in the
+browser, using `aclspv::essential` and libclang compiled to WebAssembly, with
+SPIRV-Tools (wasm) for disassembly and validation.
+
+Layout
+------
+
+    src/   hand-written sources and build scripts
+      worker.c          aclspv wasm worker (compiles C -> SPIR-V words)
+      spv-glue.c        SPIRV-Tools glue (disassemble / validate)
+      worker-boot.js    Web Worker body: mounts headers, serves compile jobs
+      spvclient.js      page-side client for the SPIRV-Tools wasm module
+      app.js            page logic (editor, compile, disassembly, validation)
+      index.html        the page
+      smoke.mjs         headless harness: node src/smoke.mjs shader.c ...
+      build.sh          build the worker + assemble the static site
+      build-support.sh  build support_fixed.a (patched libLLVMSupport.a)
+      build-spirv-tools.sh  build spirv-tools wasm (disassembler/validator)
+
+    out/   generated static site — serve this directory as-is
+      index.html app.js worker-boot.js spvclient.js
+      worker.js worker.wasm
+      spirv-tools.js spirv-tools.wasm
+      support_fixed.a           build intermediate
+      headers/                  aclspv/spirv/clang headers + manifest.json
+
+Build
+-----
+
+The heavy lifting comes from the emscripten build in `../essential/build-emc`
+(libclang + llvm support archives already built for wasm).
+
+    sh src/build.sh           # rebuilds the whole out/ tree
+
+The one command orchestrates everything: it builds `support_fixed.a` and the
+SPIRV-Tools wasm when they are missing (`build-support.sh`,
+`build-spirv-tools.sh`), links `worker.js`/`worker.wasm`, copies the page
+sources into `out/`, and rebuilds `out/headers/` + `manifest.json`.
+
+Force the intermediates to be rebuilt too:
+
+    ACLSPV_REBUILD=1 sh src/build.sh
+
+Serve and open
+--------------
+
+    python3 -m http.server 8080 --directory out
+    # http://localhost:8080/
+
+Testing headless
+----------------
+
+    node src/smoke.mjs                       # a few bundled rsc/ shaders
+    node src/smoke.mjs ../essential/rsc/test/compile/*.c
+    VER=4 node src/smoke.mjs <shader.c>      # SPIR-V minor version (default 3)
+
+Notes
+-----
+
+* a compile that traps the wasm leaves the worker unusable; the page recreates
+  the worker on the next compile (and `smoke.mjs` uses a fresh instance per
+  shader).
+* the page must be served over HTTP (file:// breaks module workers and fetch).
+* worker.wasm is built with `-O0` (~73 MB): `-O1/-O2` of the worker miscompile
+  in aclspv's `aclexpr_visit`.
