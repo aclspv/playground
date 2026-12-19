@@ -128,6 +128,10 @@ cp "$src/index.html" "$src/compile.html" "$src/vfx.html" \
    "$src/worker-boot.js" "$src/spvclient.js" "$src/vfxclient.js" \
    "$out/"
 
+# license: copy the project LICENSE and render it as a page
+cp "$ess/LICENSE" "$out/LICENSE"
+python3 "$src/gen-license.py" "$ess/LICENSE" "$out/license.html"
+
 # mount tree the page loads into the wasm VFS:
 #   out/headers/aclspv/  device headers     -> /playground/aclspv-inc
 #   out/headers/spirv/   SPIR-V enumerants  -> /playground/aclspv-inc

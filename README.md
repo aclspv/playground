@@ -20,9 +20,10 @@ Layout
       vfxclient.js      page-side client for the SPIRV-Cross wasm module
       app.js            compile page logic (editor, compile, disassembly, validation)
       vfx.js            vfx page logic (compile -> GLSL -> WebGL2 canvas)
-      index.html        landing page (links compile + vfx)
+      index.html        landing page (links compile + vfx + license)
       compile.html      the compile page
       vfx.html          the vfx (shader art) page
+      gen-license.py    renders the project LICENSE as license.html
       smoke.mjs         headless harness: node src/smoke.mjs shader.c ...
       build.sh          build everything + assemble the static site
       build-support.sh  build support_fixed.a (patched libLLVMSupport.a)
@@ -30,8 +31,9 @@ Layout
       build-spirv-cross.sh  build spirv-cross wasm (SPIR-V -> GLSL)
 
     out/   generated static site — serve this directory as-is
-      index.html compile.html vfx.html
+      index.html compile.html vfx.html license.html
       app.js vfx.js worker-boot.js spvclient.js vfxclient.js
+      LICENSE
       worker.js worker.wasm
       spirv-tools.js spirv-tools.wasm
       spirv-cross.js spirv-cross.wasm
