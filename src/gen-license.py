@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """gen-license.py <LICENSE file> <out license.html>
 
-Render the plain-text project LICENSE (Apache-2.0 + LLVM exceptions) as a
-static HTML page kept in the same style as the rest of the playground.
+Render the plain-text aclspv::essential LICENSE (Apache-2.0 WITH LLVM
+exceptions) as a static HTML page in the same style as the rest of the
+playground. Only essential carries this license; other aclspv repos differ
+(see the org profile README).
 """
 import html
 import sys
@@ -53,8 +55,11 @@ def main() -> int:
 \t<h1>aclspv playground <span class="sep">&middot;</span> license</h1>
 </header>
 <main>
-\t<p class="lead">aclspv (and this playground) is licensed under the Apache License 2.0
-\twith the LLVM Exceptions.</p>
+\t<p class="lead"><strong>aclspv::essential</strong> (the compiler core this playground embeds) is
+\tlicensed under the Apache License 2.0 with the LLVM Exceptions. The other
+\trepositories of the organisation are licensed separately: <code>aclspv</code>,
+\t<code>acli</code> and <code>LearnVulkan</code> are GPL-3.0-or-later;
+\t<code>SPIRV-Headers</code> is Apache-2.0.</p>
 \t<pre class="license">{body}</pre>
 \t<footer>
 \t\t<a href="./index.html">back to the playground</a> &middot;

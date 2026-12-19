@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>aclspv playground · compile</title>
+<title>aclspv::compile</title>
 <style>
 	:root {
 		--bg: #14161a; --panel: #1c1f24; --line: #2a2f37; --text: #d7dce3;
@@ -44,6 +44,7 @@
 		white-space: pre-wrap; overflow: auto; display: none; }
 	#log.show { display: block; }
 	.tabs { display: flex; gap: 6px; margin-left: auto; }
+	#hint { font-size: 11px; color: var(--dim); margin-left: auto; }
 	.tabs button.on { border-color: var(--accent); color: var(--accent); }
 	@media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
 </style>
@@ -51,7 +52,7 @@
 <body>
 <header>
 	<a class="home" href="./index.html">&larr;</a>
-	<h1>aclspv playground <span class="sep">&middot;</span> compile</h1>
+	<h1>aclspv <span class="sep">&middot;</span> compile</h1>
 	<span class="sub">annotated C &rarr; SPIR-V, in WebAssembly</span>
 	<a class="navlink" href="./vfx.html">vfx &rarr;</a>
 	<span id="status">loading&hellip;</span>
@@ -59,7 +60,7 @@
 <main>
 	<section class="pane">
 		<div class="toolbar">
-			<button id="compile" class="primary">Compile</button>
+			<button id="compile" class="primary" title="Compile the source (Ctrl+Enter)">Compile</button>
 			<label>SPIR-V
 				<select id="ver">
 					<option value="1.0">1.0</option>
@@ -85,6 +86,7 @@
 					<option value="5349">PhysicalStorageBuffer64</option>
 				</select>
 			</label>
+			<span id="hint" title="Compile the source (Ctrl+Enter or Cmd+Enter)">Ctrl+Enter compiles</span>
 		</div>
 		<textarea id="src" spellcheck="false"></textarea>
 	</section>

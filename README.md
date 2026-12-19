@@ -23,7 +23,7 @@ Layout
       index.html        landing page (links compile + vfx + license)
       compile.html      the compile page
       vfx.html          the vfx (shader art) page
-      gen-license.py    renders the project LICENSE as license.html
+      gen-license.py    renders essential's LICENSE as license.html
       smoke.mjs         headless harness: node src/smoke.mjs shader.c ...
       build.sh          build everything + assemble the static site
       build-support.sh  build support_fixed.a (patched libLLVMSupport.a)
@@ -94,6 +94,14 @@ builds a vertex-shader `out <type> <name>` with the same name — `in vec2 _25`
 matches `out vec2 _25`. the vfx driver feeds locations 0..4 from uv / time /
 pointer + keyboard state (see the contract above); integer inputs carry `_Flat`,
 so the vertex shader emits `flat out int` for them.
+
+License
+-------
+
+`aclspv::essential` (and the `LICENSE` in `out/`, copied from it) is
+Apache-2.0 WITH LLVM-exception. The other aclspv repositories differ:
+`aclspv`, `acli` and `LearnVulkan` are GPL-3.0-or-later, `SPIRV-Headers` is
+Apache-2.0 — see the org profile README.
 
 Notes
 -----
