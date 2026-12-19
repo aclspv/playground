@@ -72,6 +72,46 @@
 			border-radius: 4px; margin: 0 4px 6px; }
 		aside#examples button.ex.on { border-bottom-color: var(--accent); }
 	}
+	/* code colouring (hl.js): the textarea sits over a coloured <pre> of the same text */
+	.editor { position: relative; flex: 1; min-height: 0; display: flex; }
+	.editor > .hl, .editor > textarea { position: absolute; inset: 0; width: 100%; height: 100%;
+		margin: 0; padding: 10px 14px; overflow: auto; background: transparent; border: 0;
+		color: var(--text); font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+		white-space: pre; tab-size: 4; }
+	.editor > .hl { pointer-events: none; z-index: 0; background: var(--bg); }
+	.editor > textarea { z-index: 1; resize: none; outline: none; color: transparent; caret-color: var(--text); }
+	.editor > textarea::selection { background: rgba(122, 162, 247, .30); }
+	.hl-k { color: #7aa2f7; }
+	.hl-t { color: #9ece6a; }
+	.hl-a { color: #bb9af7; }
+	.hl-c { color: #5c6370; font-style: italic; }
+	.hl-s { color: #e0af68; }
+	.hl-n { color: #ff9e64; }
+	.hl-p { color: #e0af68; }
+	.hl-o { color: #7dcfff; }
+	/* LSP: diagnostics marks, tooltip, completion popup, diagnostics bar */
+	.lsp-marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+	.lsp-marks-in { position: absolute; left: 0; top: 0; will-change: transform; }
+	.lsp-marks .mk { position: absolute; height: 3px; border-radius: 2px; }
+	.mk-err { background: repeating-linear-gradient(135deg, var(--bad) 0 1px, transparent 1px 4px); }
+	.mk-warn { background: repeating-linear-gradient(135deg, #e0af68 0 1px, transparent 1px 4px); }
+	.mk-info, .mk-hint { background: repeating-linear-gradient(135deg, var(--accent) 0 1px, transparent 1px 4px); }
+	.lsp-diag { display: none; flex: 0 0 auto; padding: 4px 10px; font: 12px/1.4 ui-monospace, monospace;
+		color: var(--dim); border-top: 1px solid var(--line); background: #16181c; cursor: pointer;
+		white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.lsp-diag.show { display: block; }
+	.lsp-diag.has-err { color: var(--bad); }
+	.lsp-tip { display: none; position: absolute; z-index: 5; max-width: 320px; padding: 6px 9px;
+		background: #0d0f12; border: 1px solid var(--line); border-radius: 6px; color: var(--text);
+		font: 12px/1.45 ui-monospace, monospace; white-space: normal; pointer-events: none; }
+	.lsp-tip.show { display: block; }
+	.lsp-tip code { color: var(--accent); }
+	.lsp-comp { display: none; position: absolute; z-index: 6; min-width: 160px; max-height: 180px; overflow: auto;
+		background: #0d0f12; border: 1px solid var(--line); border-radius: 6px; padding: 3px 0;
+		font: 12px/1.4 ui-monospace, monospace; }
+	.lsp-comp.show { display: block; }
+	.lsp-comp .ci { padding: 2px 10px; cursor: pointer; }
+	.lsp-comp .ci.on { background: #232830; color: var(--accent); }
 </style>
 </head>
 <body>

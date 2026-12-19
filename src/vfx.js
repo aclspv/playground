@@ -10,6 +10,9 @@
 
 import { toGlsl, entryGlsl, entries, stageInputs, stageOutputs } from './vfxclient.js';
 import { disassemble } from './spvclient.js';
+import { attachEditor, paintPre } from './hl.js';
+import { createLspClient } from './lspclient.js';
+import { attachLsp } from './lspui.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -25,6 +28,10 @@ let worker = null;
 let workerReady = null;
 let jobSeq = 0;
 const pending = new Map();
+let lspEditor = null;
+
+// LSP client: rides the same worker as the compiler
+const lsp = createLspClient((m) => { if (worker) worker.postMessage(m); });
 
 function setStatus(text, cls) {
 	statusEl.textContent = text;
@@ -46,6 +53,7 @@ function makeWorker() {
 	w.onmessage = (ev) => {
 		const msg = ev.data;
 		if (!msg || msg.type === 'ready') return;
+		if (lsp.handleMessage(msg)) return;
 		const p = pending.get(msg.id);
 		if (!p) return;
 		pending.delete(msg.id);
@@ -54,6 +62,7 @@ function makeWorker() {
 	};
 	w.onerror = (e) => {
 		const err = e.message || 'worker error';
+		lsp.reset();
 		for (const [, p] of pending) p.reject(new Error(err));
 		pending.clear();
 	};
@@ -61,8 +70,11 @@ function makeWorker() {
 }
 
 async function ensureWorker() {
-	if (!worker) makeWorker();
+	const fresh = !worker;
+	if (fresh) makeWorker();
 	await workerReady;
+	// a fresh worker has no LSP document: re-open it (after a crash/restart)
+	if (fresh && lspEditor) lspEditor.open();
 }
 
 async function compileSpirv(src) {
@@ -358,10 +370,12 @@ let lastResult = null;
 let lastGlsl = '';
 let showSpv = false;
 
-function showLog(text, info) {
+function showLog(text, info, lang) {
+	logEl.dataset.hl = '';
 	logEl.textContent = text;
 	logEl.classList.toggle('show', !!text);
 	logEl.classList.toggle('info', !!info);
+	if (lang && text) paintPre(logEl, lang);
 }
 
 // pick the GLSL for the words, build the WebGL program, return the text to
@@ -574,6 +588,8 @@ async function selectExample(ex) {
 
 renderExamples();
 srcEl.value = SAMPLE;
+const editor = attachEditor(srcEl, 'c');
+lspEditor = attachLsp(editor, lsp, 'shader.c');
 resizeCanvas();
 currentExample = EXAMPLES[0];
 markExample();
@@ -621,10 +637,10 @@ window.addEventListener('resize', fitCanvas);
 async function showTab() {
 	if (!lastResult) return;
 	if (showSpv) {
-		try { showLog(await disassemble(lastResult.words), true); }
+		try { showLog(await disassemble(lastResult.words), true, 'spirv'); }
 		catch (e) { showLog('spirv-tools error: ' + (e.message || e)); }
 	} else {
-		showLog(lastGlsl || '', true);
+		showLog(lastGlsl || '', true, 'glsl');
 	}
 }
 $('tabGlsl').addEventListener('click', () => {
@@ -636,5 +652,8 @@ $('tabSpv').addEventListener('click', () => {
 	showTab();
 });
 
-ensureWorker().then(() => setStatus('ready')).catch(() => setStatus('worker failed to load', 'err'));
+ensureWorker()
+	.then(() => lsp.request('initialize', {}))
+	.then(() => setStatus('ready'))
+	.catch(() => setStatus('worker failed to load', 'err'));
 doCompile();

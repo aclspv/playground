@@ -98,6 +98,84 @@ async function compile(job) {
 	}
 }
 
+// ── LSP side ────────────────────────────────────────────────────────────────
+//
+// the same worker doubles as a tiny language server for the editor:
+//   page -> worker: { type:'lsp', id?, method, params }   (id = request)
+//   worker -> page: { type:'lsp-result', id, result }
+//                   { type:'lsp-error', id, error }
+//                   { type:'lsp-notify', method, params }  (no id)
+//
+// diagnostics come from aclspv's own diagnostic context (acldiag): the LSP
+// `check` runs one aclspv build with the context attached, so both the clang
+// front-end errors and aclspv's rejects/warnings are published as diagnostic
+// elements (with class/code/fixes). hover / definition / completion are
+// clang-c cursor queries against the parsed translation unit; definition is
+// restricted to the edited file (no outer-file goto).
+
+function callStr(M, fn, ...args) {
+	const r = M.ccall(fn, 'number', args.map(() => 'number'), args);
+	const out = readStr(M, r);
+	M.ccall('worker_free', null, ['number'], [r]);
+	return out;
+}
+
+function callStr1(M, fn, str) {
+	const p = writeStr(M, str);
+	const r = M.ccall(fn, 'number', ['number'], [p]);
+	M._free(p);
+	const out = readStr(M, r);
+	M.ccall('worker_free', null, ['number'], [r]);
+	return out;
+}
+
+const lspDocs = new Map(); // uri -> text
+
+async function lspHandle(msg) {
+	const M = await ensureModule();
+	const { method, params } = msg;
+	const uri = params && params.uri;
+
+	if (method === 'initialize') {
+		return {
+			capabilities: {
+				textDocumentSync: 2,
+				hoverProvider: true,
+				definitionProvider: true,
+				completionProvider: { triggerCharacters: ['.', '>', '_'] },
+			},
+		};
+	}
+	if (method === 'shutdown') {
+		M.ccall('worker_lsp_dispose', null, [], []);
+		lspDocs.clear();
+		return null;
+	}
+	if (method === 'textDocument/didOpen' || method === 'textDocument/didChange') {
+		const text = params.text;
+		lspDocs.set(uri, text);
+		const srcPtr = writeStr(M, text);
+		M.ccall('worker_lsp_open', 'number', ['number'], [srcPtr]);
+		M._free(srcPtr);
+		// diagnostics: aclspv's own diag context (acldiag)
+		let diagnostics = [];
+		try { diagnostics = JSON.parse(callStr1(M, 'worker_lsp_check', text)); } catch (e) { diagnostics = []; }
+		self.postMessage({ type: 'lsp-notify', method: 'textDocument/publishDiagnostics', params: { uri, diagnostics } });
+		return null;
+	}
+	if (method === 'textDocument/hover') {
+		const r = callStr(M, 'worker_lsp_hover', params.line, params.col);
+		return JSON.parse(r);
+	}
+	if (method === 'textDocument/definition') {
+		return JSON.parse(callStr(M, 'worker_lsp_definition', params.line, params.col));
+	}
+	if (method === 'textDocument/completion') {
+		return JSON.parse(callStr(M, 'worker_lsp_completion', params.line, params.col));
+	}
+	throw new Error('unknown LSP method: ' + method);
+}
+
 self.onmessage = async (ev) => {
 	const msg = ev.data;
 	if (msg.type === 'compile') {
@@ -106,6 +184,13 @@ self.onmessage = async (ev) => {
 			self.postMessage({ type: 'result', id: msg.id, ...res });
 		} catch (e) {
 			self.postMessage({ type: 'crash', id: msg.id, error: String(e && e.message || e) });
+		}
+	} else if (msg.type === 'lsp') {
+		try {
+			const result = await lspHandle(msg);
+			if (msg.id !== undefined) self.postMessage({ type: 'lsp-result', id: msg.id, result });
+		} catch (e) {
+			if (msg.id !== undefined) self.postMessage({ type: 'lsp-error', id: msg.id, error: String(e && e.message || e) });
 		}
 	}
 };

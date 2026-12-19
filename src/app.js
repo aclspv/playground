@@ -4,6 +4,9 @@
 // the page creates a fresh worker when that happens (and shows the trap).
 
 import { disassemble, validate } from './spvclient.js';
+import { attachEditor, paintPre } from './hl.js';
+import { createLspClient } from './lspclient.js';
+import { attachLsp } from './lspui.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -18,6 +21,10 @@ let jobSeq = 0;
 let pending = new Map();
 let showWords = false;
 let lastResult = null;
+let lspEditor = null;
+
+// LSP client: rides the same worker as the compiler
+const lsp = createLspClient((m) => { if (worker) worker.postMessage(m); });
 
 function setStatus(text, cls) {
 	statusEl.textContent = text;
@@ -39,6 +46,7 @@ function makeWorker() {
 	w.onmessage = (ev) => {
 		const msg = ev.data;
 		if (!msg || msg.type === 'ready') return;
+		if (lsp.handleMessage(msg)) return;
 		const p = pending.get(msg.id);
 		if (!p) return;
 		pending.delete(msg.id);
@@ -48,6 +56,7 @@ function makeWorker() {
 	w.onerror = (e) => {
 		// a module-level error: fail every pending request and rebuild lazily
 		const err = e.message || 'worker error';
+		lsp.reset();
 		for (const [, p] of pending) p.reject(new Error(err));
 		pending.clear();
 	};
@@ -55,8 +64,11 @@ function makeWorker() {
 }
 
 async function ensureWorker() {
-	if (!worker) makeWorker();
+	const fresh = !worker;
+	if (fresh) makeWorker();
 	await workerReady;
+	// a fresh worker has no LSP document: re-open it (after a crash/restart)
+	if (fresh && lspEditor) lspEditor.open();
 }
 
 async function compile(src, opts) {
@@ -93,10 +105,17 @@ function renderBytes(words) {
 	return lines.join('\n');
 }
 
+// put text into the output <pre>, coloured when it is SPIR-V
+function showOut(text, lang) {
+	outEl.dataset.hl = '';
+	outEl.textContent = text;
+	if (lang) paintPre(outEl, lang);
+}
+
 async function renderResult(res) {
 	lastResult = res;
 	if (!res.ok) {
-		outEl.textContent = '(no module)';
+		showOut('(no module)');
 		logEl.textContent = res.log || 'compile failed';
 		logEl.classList.add('show');
 		setStatus('check log', 'err');
@@ -104,12 +123,12 @@ async function renderResult(res) {
 	}
 	logEl.classList.remove('show');
 	if (showWords) {
-		outEl.textContent = renderBytes(res.words);
+		showOut(renderBytes(res.words));
 	} else {
 		try {
-			outEl.textContent = await disassemble(res.words);
+			showOut(await disassemble(res.words), 'spirv');
 		} catch (e) {
-			outEl.textContent = '(spirv-tools error: ' + e.message + ')';
+			showOut('(spirv-tools error: ' + e.message + ')');
 		}
 	}
 	try {
@@ -139,7 +158,7 @@ async function doCompile() {
 		});
 		await renderResult(res);
 	} catch (e) {
-		outEl.textContent = '(worker crashed)';
+		showOut('(worker crashed)');
 		logEl.textContent = String(e && e.message || e);
 		logEl.classList.add('show');
 		setStatus('worker crashed', 'err');
@@ -149,6 +168,7 @@ async function doCompile() {
 }
 
 const SAMPLE = `#include <aclspv/entrypoint.h>
+#include <aclspv/execmode.h>
 #include <aclspv/decor.h>
 #include <aclspv/storage_class.h>
 #include <aclspv/flt.h>
@@ -167,6 +187,8 @@ void fs_main(
 `;
 
 srcEl.value = SAMPLE;
+const editor = attachEditor(srcEl, 'c');
+lspEditor = attachLsp(editor, lsp, 'shader.c');
 compileBtn.addEventListener('click', doCompile);
 srcEl.addEventListener('keydown', (e) => {
 	if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doCompile(); }
@@ -174,6 +196,9 @@ srcEl.addEventListener('keydown', (e) => {
 $('tabDis').addEventListener('click', () => { showWords = false; $('tabDis').classList.add('on'); $('tabBytes').classList.remove('on'); if (lastResult) renderResult(lastResult); });
 $('tabBytes').addEventListener('click', () => { showWords = true; $('tabBytes').classList.add('on'); $('tabDis').classList.remove('on'); if (lastResult) renderResult(lastResult); });
 
-// warm up the worker on load
-ensureWorker().then(() => setStatus('ready')).catch(() => setStatus('worker failed to load', 'err'));
+// warm up the worker on load, start the LSP session, then compile the sample
+ensureWorker()
+	.then(() => lsp.request('initialize', {}))
+	.then(() => setStatus('ready'))
+	.catch(() => setStatus('worker failed to load', 'err'));
 doCompile();

@@ -120,7 +120,7 @@ emcc -O2 "$src/worker.c" \
 	-sSTACK_SIZE=1048576 \
 	-sFORCE_FILESYSTEM=1 \
 	-sDEFAULT_TO_CXX=1 \
-	-sEXPORTED_FUNCTIONS='["_worker_compile","_worker_free","_worker_word_count","_worker_word","_worker_selftest","_malloc","_free"]' \
+	-sEXPORTED_FUNCTIONS='["_worker_compile","_worker_free","_worker_word_count","_worker_word","_worker_selftest","_worker_lsp_open","_worker_lsp_dispose","_worker_lsp_check","_worker_lsp_hover","_worker_lsp_definition","_worker_lsp_completion","_malloc","_free"]' \
 	-o "$out/worker.js"
 
 # (`-sSTACK_SIZE=1MB`: emscripten's default 64KB stack overflows inside
@@ -130,7 +130,8 @@ emcc -O2 "$src/worker.c" \
 # the static page (copied as-is into the site root)
 cp "$src/index.html" "$src/compile.html" "$src/vfx.html" \
    "$src/app.js" "$src/vfx.js" \
-   "$src/worker-boot.js" "$src/spvclient.js" "$src/vfxclient.js" \
+   "$src/worker-boot.js" "$src/spvclient.js" "$src/vfxclient.js" "$src/hl.js" \
+   "$src/lspclient.js" "$src/lspui.js" \
    "$src/favicon.ico" "$src/favicon-32.png" "$src/favicon-192.png" \
    "$src/favicon-512.png" "$src/apple-touch-icon.png" \
    "$out/"

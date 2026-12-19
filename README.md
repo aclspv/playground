@@ -20,10 +20,15 @@ Layout
       vfxclient.js      page-side client for the SPIRV-Cross wasm module
       app.js            compile page logic (editor, compile, disassembly, validation)
       vfx.js            vfx page logic (compile -> GLSL -> WebGL2 canvas)
+      hl.js             syntax colouring for the editors (annotated C) and the
+                        SPIR-V disassembly / GLSL output (no dependencies)
+      lspclient.js      tiny LSP-style client over the worker's message channel
+      lspui.js          editor side of the LSP: diagnostics marks/bar, hover
+                        tooltip, same-file go-to-definition, completion popup
       index.html        landing page (links compile + vfx + license)
       compile.html      the compile page
       vfx.html          the vfx (shader art) page
-      gen-license.py    renders essential's LICENSE as license.html
+      gen-license.py    renders the per-project licenses page (license.html)
       gen-icon.sh       renders the logo example -> favicon assets
       smoke.mjs         headless harness: node src/smoke.mjs shader.c ...
       build.sh          build everything + assemble the static site
@@ -33,7 +38,7 @@ Layout
 
     out/   generated static site; serve this directory as-is
       index.html compile.html vfx.html license.html
-      app.js vfx.js worker-boot.js spvclient.js vfxclient.js
+      app.js vfx.js hl.js lspclient.js lspui.js worker-boot.js spvclient.js vfxclient.js
       favicon.ico favicon-32.png favicon-192.png favicon-512.png apple-touch-icon.png
       LICENSE
       worker.js worker.wasm
@@ -135,6 +140,32 @@ license text.
   GPL-3.0-or-later
 
 `out/LICENSE` is the essential LICENSE, copied from `essential/LICENSE`.
+
+LSP
+---
+
+The editor on both pages has an LSP-style language service, served by the
+same wasm worker (`worker-boot.js`; `lspclient.js` / `lspui.js` on the page).
+Messages are JSON-RPC-ish over the worker channel: `initialize`,
+`textDocument/didOpen`, `textDocument/didChange`,
+`textDocument/publishDiagnostics`, `textDocument/hover`,
+`textDocument/definition`, `textDocument/completion`.
+
+* **diagnostics** come from aclspv's own diagnostic context (`acldiag`): each
+  change runs one aclspv build with `ACLSPV_CTX_FLAG0_KILL_ON_DIAGNOSTICS`
+  and an `aclspv_diag` attached, so clang front-end errors and aclspv's own
+  rejects/warnings/codes arrive as diag elements (severity, class, code,
+  fixes/edits). Underlines are drawn over the editor; the bar under it shows
+  the first message and jumps to it on click.
+* **hover** shows the cursor kind, name, type and where it is defined.
+* **definition** is F12 or Ctrl+Click / Cmd+Click; it jumps only inside the
+  edited file. A symbol declared in an included header (`aclspv/flt.h`)
+  reports `external` and shows `defined in <header>; outside this file, no
+  jump` (no outer-file goto).
+* **completion** is Ctrl+Space.
+
+The LSP parses with the same argv as the compiler (`-I /playground/aclspv-inc`
+plus the mounted clang headers), so the same headers are visible.
 
 Notes
 -----
