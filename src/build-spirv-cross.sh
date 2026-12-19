@@ -51,7 +51,7 @@ em++ -O2 -fexceptions "$obj"/*.o \
 	-sENVIRONMENT=worker,node \
 	-sALLOW_MEMORY_GROWTH=1 \
 	-sDISABLE_EXCEPTION_CATCHING=0 \
-	-sEXPORTED_FUNCTIONS='["_spvcglue_to_glsl","_spvcglue_free","_spvcglue_inputs","_malloc","_free"]' \
+	-sEXPORTED_FUNCTIONS='["_spvcglue_to_glsl","_spvcglue_entry_glsl","_spvcglue_entries","_spvcglue_inputs","_spvcglue_outputs","_spvcglue_free","_malloc","_free"]' \
 	-o "$out/spirv-cross.js"
 
 echo "built $out/spirv-cross.js + spirv-cross.wasm"

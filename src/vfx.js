@@ -8,7 +8,7 @@
 //   location 1 : float time  (seconds since start)
 //   location 0 : vec4  color (the fragment output)
 
-import { toGlsl, stageInputs } from './vfxclient.js';
+import { toGlsl, entryGlsl, entries, stageInputs, stageOutputs } from './vfxclient.js';
 import { disassemble } from './spvclient.js';
 
 const $ = (id) => document.getElementById(id);
@@ -154,10 +154,80 @@ void main() {
 }`;
 }
 
+// ── two-stage pipelines (vertex + fragment entry points) ────────────────────
+
+// rename the fragment's interface inputs to the vertex shader's output names,
+// matched by LOCATION. GLSL ES 3.00 links stages by name, and SPIRV-Cross
+// names each stage's variables after their own SPIR-V ids; so patch the
+// fragment's identifiers (declaration + uses) to the vertex output names.
+function linkStageNames(fragSrc, inputs, outputs) {
+	const outByLoc = new Map(outputs.map(o => [o.loc, o.name]));
+	let src = fragSrc;
+	for (const inp of inputs) {
+		const target = outByLoc.get(inp.loc);
+		if (target && target !== inp.name)
+			src = src.replace(new RegExp('\\b' + inp.name + '\\b', 'g'), target);
+	}
+	return src;
+}
+
+// aclspv's SPIR-V targets Vulkan, where clip-space Y points DOWN; WebGL2
+// clip-space Y points UP. flip gl_Position.y so a Vulkan-style vertex shader
+// draws the right way up.
+function flipVertY(vertSrc) {
+	const src = vertSrc.replace(/void\s+main\s*\(\s*\)/, 'void _aclspv_vs_main()');
+	return src + '\nvoid main() { _aclspv_vs_main(); gl_Position.y = -gl_Position.y; }\n';
+}
+
+// SPIRV-Cross emits `#extension GL_EXT_function_control_attributes : require`
+// (guarded by #if defined) when the SPIR-V carries FunctionControl inline
+// hints. webgl2 has no such extension; drop the block, keep the empty macros.
+function stripFunctionControlExt(src) {
+	return src.replace(
+		/#if defined\(GL_EXT_function_control_attributes\)[\s\S]*?#endif/,
+		'#define SPIRV_CROSS_INLINE\n#define SPIRV_CROSS_NOINLINE');
+}
+
+// find struct-typed `uniform <Struct> <name>;` (the SPIRV-Cross lowering of a
+// push constant block) in a GLSL source; return the uniform name and its
+// flattened leaf member paths, in declaration order. SPIRV-Cross names the
+// unnamed members `_m0`, `_m1`, ... so we can walk the struct text.
+function structUniformLeaves(glsl) {
+	const structs = new Map();
+	const re = /struct\s+([A-Za-z0-9_]+)\s*\{([^}]*)\}\s*;/g;
+	let m;
+	while ((m = re.exec(glsl))) {
+		const members = [];
+		const mre = /([A-Za-z0-9_]+)\s+([A-Za-z0-9_]+)\s*;/g;
+		let mm;
+		while ((mm = mre.exec(m[2]))) members.push({ type: mm[1], name: mm[2] });
+		structs.set(m[1], members);
+	}
+	const leaves = [];
+	for (const [name, members] of structs) {
+		const ure = new RegExp('(?:^|\\n)\\s*uniform\\s+' + name + '\\s+([A-Za-z0-9_]+)\\s*;');
+		const um = glsl.match(ure);
+		if (!um) continue;
+		const path = [];
+		const walk = (type, prefix) => {
+			if (structs.has(type)) {
+				for (const mem of structs.get(type)) walk(mem.type, prefix + (prefix ? '.' : '') + mem.name);
+			} else {
+				leaves.push(prefix);
+			}
+		};
+		for (const mem of members) walk(mem.type, mem.name);
+		return { name: um[1], leaves };
+	}
+	return { name: null, leaves: [] };
+}
+
 let gl = null;
 let program = null;
 let quadBuf = null;
 let uTime = null, uMouse = null, uDown = null, uKey = null;
+let drawMode = 'fragment';
+let drawVerts = 3, drawInstances = 1;
 
 // input state, in the same space as the shader's `uv` (0..1, y down)
 const input = { mx: 0.5, my: 0.5, down: 0, key: 0 };
@@ -185,7 +255,7 @@ function compileShader(type, src) {
 	if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
 		const log = gl.getShaderInfoLog(sh) || 'shader compile failed';
 		gl.deleteShader(sh);
-		throw new Error(log);
+		throw new Error((type === gl.VERTEX_SHADER ? 'vertex shader: ' : 'fragment shader: ') + log);
 	}
 	return sh;
 }
@@ -237,20 +307,49 @@ function frame(now) {
 	if (uDown) gl.uniform1f(uDown, input.down);
 	if (uKey) gl.uniform1i(uKey, input.key);
 
-	gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-	const loc = gl.getAttribLocation(program, 'a_pos');
-	gl.enableVertexAttribArray(loc);
-	gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-	gl.drawArrays(gl.TRIANGLES, 0, 3);
+	if (drawMode === 'pipeline') {
+		// a vertex entry point of its own: positions come from gl_VertexID
+		setPushUniforms(t, now);
+		gl.drawArraysInstanced(gl.TRIANGLES, 0, drawVerts, drawInstances);
+	} else {
+		gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+		const loc = gl.getAttribLocation(program, 'a_pos');
+		gl.enableVertexAttribArray(loc);
+		gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+		gl.drawArrays(gl.TRIANGLES, 0, 3);
+	}
 }
 let lastTime = 0;
+
+// the push-constant convention for pipeline examples: the uniform struct's
+// leaf floats, in order: [mouse.x NDC, mouse.y NDC (vulkan y-down), aspect, time].
+// the host example computes mx/my as (px/size)*2-1 (vulkan clip space, y down).
+let pushLocs = [];
+function setPushUniforms(t, now) {
+	if (!pushLocs.length) return;
+	const vals = [input.mx * 2 - 1, input.my * 2 - 1, canvas.width / canvas.height, t];
+	for (let i = 0; i < pushLocs.length; i++) {
+		if (pushLocs[i]) gl.uniform1f(pushLocs[i], vals[i] ?? 0);
+	}
+}
+
+// keep the canvas displayed as a square that fits the view (the log panel
+// and the grid can make the view smaller than the chosen size).
+function fitCanvas() {
+	const size = canvas.width || +$('res').value;
+	const view = $('view');
+	const w = view ? view.clientWidth : size;
+	const h = view ? view.clientHeight : size;
+	const show = Math.max(1, Math.min(size, 512, w, h));
+	canvas.style.width = show + 'px';
+	canvas.style.height = show + 'px';
+}
 
 function resizeCanvas() {
 	const size = +$('res').value;
 	canvas.width = size;
 	canvas.height = size;
-	canvas.style.width = Math.min(size, 512) + 'px';
-	canvas.style.height = Math.min(size, 512) + 'px';
+	fitCanvas();
 }
 
 // ── compile + run ───────────────────────────────────────────────────────────
@@ -265,11 +364,67 @@ function showLog(text, info) {
 	logEl.classList.toggle('info', !!info);
 }
 
+// pick the GLSL for the words, build the WebGL program, return the text to
+// show. draw is the example's runner config (vert count / instance count).
+async function applyProgram(words, draw) {
+	// SPIR-V -> GLSL ES 3.00
+	const eps = await entries(words);
+	const vep = eps.find(e => e.model === 0);   // Vertex
+	const fep = eps.find(e => e.model === 4);   // Fragment
+	let glsl, vertSrc;
+
+	if (!gl && !initGL()) throw new Error('no WebGL2');
+
+	if (vep && fep) {
+		// two-stage pipeline: use the module's own vertex shader
+		vertSrc = await entryGlsl(words, vep.name);
+		glsl = await entryGlsl(words, fep.name);
+		if (glsl.startsWith('#error')) return { err: glsl };
+		if (vertSrc.startsWith('#error')) return { err: vertSrc };
+		const [inputs, outputs] = [await stageInputs(words), await stageOutputs(words)];
+		glsl = linkStageNames(glsl, inputs, outputs);
+		vertSrc = flipVertY(vertSrc);
+		vertSrc = stripFunctionControlExt(vertSrc);
+		glsl = stripFunctionControlExt(glsl);
+		drawMode = 'pipeline';
+		drawVerts = (draw && draw.verts) || 3;
+		drawInstances = (draw && draw.instances) || 1;
+	} else if (fep) {
+		// fragment-only: synthesize the fullscreen vertex shader
+		glsl = await toGlsl(words);
+		if (glsl.startsWith('#error')) return { err: glsl };
+		const inputs = await stageInputs(words);
+		vertSrc = buildVert(inputs, glsl);
+		drawMode = 'fragment';
+		drawVerts = 3; drawInstances = 1;
+	} else {
+		return { err: '#error no fragment entry point' };
+	}
+
+	const prog = buildProgram(glsl, vertSrc);
+	if (program) gl.deleteProgram(program);
+	program = prog;
+
+	uTime = gl.getUniformLocation(program, 'u_time');
+	uMouse = gl.getUniformLocation(program, 'u_mouse');
+	uDown = gl.getUniformLocation(program, 'u_down');
+	uKey = gl.getUniformLocation(program, 'u_key');
+
+	// push-constant uniforms (a struct uniform in the vertex GLSL)
+	pushLocs = [];
+	const pu = structUniformLeaves(vertSrc);
+	for (const leaf of pu.leaves)
+		pushLocs.push(gl.getUniformLocation(program, pu.name + '.' + leaf));
+
+	return { glsl, vert: vertSrc };
+}
+
 async function doCompile() {
 	compileBtn.disabled = true;
 	setStatus('compiling…');
 	showLog('');
 	try {
+		const ex = currentExample || EXAMPLES[0];
 		const res = await compileSpirv(srcEl.value);
 		if (!res.ok) {
 			showLog(res.log || 'compile failed');
@@ -278,32 +433,13 @@ async function doCompile() {
 		}
 		lastResult = res;
 
-		// SPIR-V -> GLSL ES 3.00
-		const glsl = await toGlsl(res.words);
-		if (glsl.startsWith('#error')) {
-			showLog(glsl);
+		const out = await applyProgram(res.words, ex.draw);
+		if (out.err) {
+			showLog(out.err);
 			setStatus('spirv-cross error', 'err');
 			return;
 		}
-		lastGlsl = glsl;
-
-		// build WebGL program
-		if (!gl && !initGL()) { setStatus('no WebGL2', 'err'); return; }
-		try {
-			const inputs = await stageInputs(res.words);
-			const vertSrc = buildVert(inputs, glsl);
-			const prog = buildProgram(glsl, vertSrc);
-			if (program) gl.deleteProgram(program);
-			program = prog;
-			uTime = gl.getUniformLocation(program, 'u_time');
-			uMouse = gl.getUniformLocation(program, 'u_mouse');
-			uDown = gl.getUniformLocation(program, 'u_down');
-			uKey = gl.getUniformLocation(program, 'u_key');
-		} catch (e) {
-			showLog(String(e.message || e));
-			setStatus('glsl error', 'err');
-			return;
-		}
+		lastGlsl = out.glsl;
 		setStatus(`ok · ${res.words.length} words`, 'ok');
 		showTab();
 		if (!rafId) rafId = requestAnimationFrame(frame);
@@ -361,8 +497,87 @@ void fs_main(
 }
 `;
 
+
+// ── examples sidebar ────────────────────────────────────────────────────────
+
+// every example is a source that is compiled through the same pipeline:
+// wasm aclspv -> SPIR-V -> SPIRV-Cross -> GLSL ES 3.00 -> WebGL2.
+// `draw` is the runner config for the draw call the SPIR-V module expects:
+// pipeline modules (a vertex + fragment entry point) draw their own geometry
+// from gl_VertexID / gl_InstanceID, fragment-only shaders draw one fullscreen
+// triangle. the remaining fields are display metadata for the sidebar.
+const EXAMPLES = [
+	{
+		id: 'fragment',
+		title: 'fragment',
+		hint: 'fragment only · uv, time, mouse, keys',
+		src: SAMPLE,
+		draw: { verts: 3, instances: 1 },
+	},
+	{
+		id: 'triangle-mono',
+		title: 'triangle-mono',
+		hint: 'vertex + fragment',
+		srcFile: './examples/triangle-mono.c',
+		draw: { verts: 3, instances: 1 },
+	},
+	{
+		id: 'triangle-eyes',
+		title: 'triangle-eyes',
+		hint: 'instanced · push constants',
+		srcFile: './examples/triangle-eyes.c',
+		draw: { verts: 3, instances: 5 },
+	},
+	{
+		id: 'logo',
+		title: 'logo',
+		hint: 'vertex + fragment · 512x512 sdf',
+		srcFile: './examples/logo.c',
+		draw: { verts: 3, instances: 1 },
+	},
+];
+
+let currentExample = EXAMPLES[0];
+const exampleSrcCache = new Map();
+
+function renderExamples() {
+	const aside = $('examples');
+	for (const ex of EXAMPLES) {
+		const b = document.createElement('button');
+		b.className = 'ex' + (ex === currentExample ? ' on' : '');
+		b.dataset.id = ex.id;
+		b.innerHTML = `${ex.title}<small>${ex.hint}</small>`;
+		b.addEventListener('click', () => selectExample(ex));
+		aside.appendChild(b);
+	}
+}
+
+function markExample() {
+	for (const b of document.querySelectorAll('#examples button.ex'))
+		b.classList.toggle('on', b.dataset.id === currentExample.id);
+}
+
+async function loadExampleSrc(ex) {
+	if (ex.src !== undefined) return ex.src;
+	if (exampleSrcCache.has(ex.id)) return exampleSrcCache.get(ex.id);
+	const text = await (await fetch(ex.srcFile)).text();
+	exampleSrcCache.set(ex.id, text);
+	return text;
+}
+
+async function selectExample(ex) {
+	currentExample = ex;
+	markExample();
+	srcEl.value = await loadExampleSrc(ex);
+	await doCompile();
+}
+
+renderExamples();
 srcEl.value = SAMPLE;
 resizeCanvas();
+currentExample = EXAMPLES[0];
+markExample();
+
 
 
 // ── mouse / keyboard input → shader uniforms ────────────────────────────────
@@ -400,6 +615,9 @@ playBtn.addEventListener('click', () => {
 	if (playing) startTime = 0;
 });
 $('res').addEventListener('change', resizeCanvas);
+if (typeof ResizeObserver !== 'undefined')
+	new ResizeObserver(() => fitCanvas()).observe($('view'));
+window.addEventListener('resize', fitCanvas);
 async function showTab() {
 	if (!lastResult) return;
 	if (showSpv) {

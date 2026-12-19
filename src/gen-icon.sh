@@ -37,7 +37,7 @@ cc -O2 "$ess/example/vk/raw-logo.c" \
 	"$build/libaclspv-essential.so" /usr/lib/libclang.so -lvulkan \
 	-o "$tmp/raw-logo"
 
-"$tmp/raw-logo" "$tmp/logo-512.rgba" 512 512 >/dev/null 2>&1
+PATH_LOGO_SPV="$tmp/logo.spv" "$tmp/raw-logo" "$tmp/logo-512.rgba" 512 512 >/dev/null 2>&1
 
 python3 - "$tmp/logo-512.rgba" "$here" <<'EOF'
 import sys

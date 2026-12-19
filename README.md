@@ -97,13 +97,44 @@ matches `out vec2 _25`. the vfx driver feeds locations 0..4 from uv / time /
 pointer + keyboard state (see the contract above); integer inputs carry `_Flat`,
 so the vertex shader emits `flat out int` for them.
 
-License
--------
+VFX examples
+------------
 
-`aclspv::essential` (and the `LICENSE` in `out/`, copied from it) is
-Apache-2.0 WITH LLVM-exception. The other aclspv repositories differ:
-`aclspv`, `acli` and `LearnVulkan` are GPL-3.0-or-later, `SPIRV-Headers` is
-Apache-2.0; see the org profile README.
+The vfx page's left sidebar lists examples:
+
+* fragment       — the built-in fragment sample (uv / time / mouse / keys)
+* triangle-mono  — `rsc/example/vk-sdl/triangle-mono.c` (vertex + fragment)
+* triangle-eyes  — `rsc/example/vk-sdl/triangle-eyes.c` (instanced, push
+                   constants; mouse steers the pupils)
+* logo           — the aclspv logo (`rsc/example/vk/logo.c`)
+
+Every example goes through the same runner: wasm aclspv -> SPIR-V ->
+SPIRV-Cross -> GLSL ES 3.00 -> WebGL2, and editing the source then hitting
+Compile & Run recompiles it. The only per-example runner config is the draw
+call (`draw: { verts, instances }`): a shader with its own `_Vertex` endpoint
+is a two-stage pipeline that draws its own geometry from `gl_VertexID` /
+`gl_InstanceID`; a fragment-only shader gets a synthesized fullscreen
+triangle. The fragment's interface inputs are renamed to the vertex outputs by
+location (GLSL ES 3.00 links stages by name). Push-constant struct uniforms
+are fed `[mouse.x, mouse.y, aspect, time]` in declaration order (in clip-space
+NDC, y down like Vulkan).
+
+Licenses
+--------
+
+`license.html` (rendered by `gen-license.py`) lists the licenses per project:
+each bundled project with what it is, what the site uses it for, and its full
+license text.
+
+* `aclspv::essential` and LLVM / Clang (libclang) are Apache-2.0 WITH
+  LLVM-exception
+* SPIRV-Tools, SPIRV-Cross (plus MIT / Khronos Free Use notices) and
+  SPIRV-Headers are Apache-2.0
+* Emscripten (runtime) is MIT / University of Illinois-NCSA
+* the linked-only aclspv repositories `aclspv`, `acli` and `LearnVulkan` are
+  GPL-3.0-or-later
+
+`out/LICENSE` is the essential LICENSE, copied from `essential/LICENSE`.
 
 Notes
 -----
@@ -112,5 +143,10 @@ Notes
   the worker on the next compile (and `smoke.mjs` uses a fresh instance per
   shader).
 * the page must be served over HTTP (file:// breaks module workers and fetch).
-* worker.wasm is built with `-O0` (~73 MB): `-O1/-O2` of the worker miscompile
-  in aclspv's `aclexpr_visit`.
+* worker.wasm is built `-O2` (~47 MB) against the Release (assertions off)
+  LLVM/Clang + essential build in `essential/build-emc`
+  (`-DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_ASSERTIONS=OFF`).
+* the worker is linked with `-sSTACK_SIZE=1048576`: emscripten's default 64KB
+  stack overflows in aclspv's recursive expression walker on large shaders
+  (logo.c), which traps as `memory access out of bounds`; the output word
+  buffer grows on demand.

@@ -101,7 +101,7 @@ inc=(
 )
 
 # shellcheck disable=SC2086
-emcc -O0 "$src/worker.c" \
+emcc -O2 "$src/worker.c" \
 	$(cat "$defs_file") \
 	"${inc[@]}" \
 	-Wl,--start-group \
@@ -117,10 +117,15 @@ emcc -O0 "$src/worker.c" \
 	-sEXPORTED_RUNTIME_METHODS='["ccall","cwrap","FS","HEAPU8"]' \
 	-sENVIRONMENT=worker,node \
 	-sALLOW_MEMORY_GROWTH=1 \
+	-sSTACK_SIZE=1048576 \
 	-sFORCE_FILESYSTEM=1 \
 	-sDEFAULT_TO_CXX=1 \
 	-sEXPORTED_FUNCTIONS='["_worker_compile","_worker_free","_worker_word_count","_worker_word","_worker_selftest","_malloc","_free"]' \
 	-o "$out/worker.js"
+
+# (`-sSTACK_SIZE=1MB`: emscripten's default 64KB stack overflows inside
+# aclspv's recursive C expression walker on large shaders such as logo.c,
+# which traps as "memory access out of bounds")
 
 # the static page (copied as-is into the site root)
 cp "$src/index.html" "$src/compile.html" "$src/vfx.html" \
@@ -130,9 +135,30 @@ cp "$src/index.html" "$src/compile.html" "$src/vfx.html" \
    "$src/favicon-512.png" "$src/apple-touch-icon.png" \
    "$out/"
 
-# license: copy the project LICENSE and render it as a page
+# licenses: copy the essential LICENSE and render the per-project licenses
+# page; each bundled project's text is taken from its local checkout/install
+# when present (gen-license.py falls back to a link otherwise).
 cp "$ess/LICENSE" "$out/LICENSE"
-python3 "$src/gen-license.py" "$ess/LICENSE" "$out/license.html"
+llvm_license="$clang_headers/../../LICENSE.TXT"
+spv_tools_license="${ACLSPV_SPIRV_TOOLS_SRC:-/tmp/SPIRV-Tools}/LICENSE"
+spv_cross_license="${ACLSPV_SPIRV_CROSS_SRC:-/tmp/SPIRV-Cross}/LICENSE"
+spv_headers_license="$ess/.submod/KhronosGroup/SPIRV-Headers/LICENSE"
+emcc_dir=$(dirname "$(command -v emcc 2>/dev/null || echo /usr/lib/emscripten/emcc)")
+emcc_license="$emcc_dir/LICENSE"
+python3 "$src/gen-license.py" "$out/license.html" \
+	"essential=$ess/LICENSE" \
+	"llvm=$llvm_license" \
+	"spirv-tools=$spv_tools_license" \
+	"spirv-cross=$spv_cross_license" \
+	"spirv-headers=$spv_headers_license" \
+	"emscripten=$emcc_license"
+
+# vfx examples: the aclspv example shader sources
+rm -rf "$out/examples"
+mkdir -p "$out/examples"
+cp "$ess/rsc/example/vk-sdl/triangle-mono.c" "$out/examples/"
+cp "$ess/rsc/example/vk-sdl/triangle-eyes.c" "$out/examples/"
+cp "$ess/rsc/example/vk/logo.c" "$out/examples/"
 
 # mount tree the page loads into the wasm VFS:
 #   out/headers/aclspv/  device headers     -> /playground/aclspv-inc

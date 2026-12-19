@@ -138,10 +138,12 @@ static void s_buf_escaped(s_buf_t* o, const char* s) {
 }
 
 /* the words of the last successful compilation, copied out by JS via
- * worker_word / worker_word_count before the next call replaces them. a
- * fixed static cap keeps the wasm side simple; shaders are small. */
-#define WORKER_WORD_MAX	65536
-static aclspv_wrd_t s_words[WORKER_WORD_MAX];
+ * worker_word / worker_word_count before the next call replaces them. the
+ * buffer grows on demand; the cap only guards against an unbounded dump
+ * (16M words = 64MB). the logo example is ~127k words. */
+#define WORKER_WORD_MAX	(1 << 24)
+static aclspv_wrd_t* s_words = 0;
+static int s_word_cap = 0;
 static int s_word_count = 0;
 
 /* append clang's own diagnostics for `tu` to the log. used only when a parse
@@ -273,9 +275,18 @@ static char* s_compile(const char* c_argv_flat,
 				if((int)count > WORKER_WORD_MAX) {
 					s_buf_puts(&log, "module exceeds the worker word cap\n");
 				} else {
-					memcpy(s_words, words, sizeof(aclspv_wrd_t) * (size_t)count);
-					s_word_count = (int)count;
-					ok = 1;
+					if((int)count > s_word_cap) {
+						aclspv_wrd_t* grown = (aclspv_wrd_t*)realloc(s_words,
+								sizeof(aclspv_wrd_t) * (size_t)count);
+						if(grown) { s_words = grown; s_word_cap = (int)count; }
+					}
+					if((int)count <= s_word_cap) {
+						if(count) memcpy(s_words, words, sizeof(aclspv_wrd_t) * (size_t)count);
+						s_word_count = (int)count;
+						ok = 1;
+					} else {
+						s_buf_puts(&log, "out of memory for the module words\n");
+					}
 				}
 				free(words);
 			} else {
