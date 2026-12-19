@@ -1,9 +1,12 @@
 aclspv playground
 =================
 
-A static page that compiles annotated C shader source to SPIR-V in the
-browser, using `aclspv::essential` and libclang compiled to WebAssembly, with
-SPIRV-Tools (wasm) for disassembly and validation.
+A static WebAssembly playground for `aclspv::essential`:
+
+* `compile.html` — write annotated C, compile to SPIR-V, inspect the module
+  (disassembly, words, validation via SPIRV-Tools)
+* `vfx.html` — write an aclspv fragment shader, run it live on WebGL2
+  (SPIR-V -> GLSL ES 3.00 via SPIRV-Cross)
 
 Layout
 ------
@@ -11,19 +14,27 @@ Layout
     src/   hand-written sources and build scripts
       worker.c          aclspv wasm worker (compiles C -> SPIR-V words)
       spv-glue.c        SPIRV-Tools glue (disassemble / validate)
+      spvc-glue.c       SPIRV-Cross glue (SPIR-V -> GLSL ES 3.00)
       worker-boot.js    Web Worker body: mounts headers, serves compile jobs
       spvclient.js      page-side client for the SPIRV-Tools wasm module
-      app.js            page logic (editor, compile, disassembly, validation)
-      index.html        the page
+      vfxclient.js      page-side client for the SPIRV-Cross wasm module
+      app.js            compile page logic (editor, compile, disassembly, validation)
+      vfx.js            vfx page logic (compile -> GLSL -> WebGL2 canvas)
+      index.html        landing page (links compile + vfx)
+      compile.html      the compile page
+      vfx.html          the vfx (shader art) page
       smoke.mjs         headless harness: node src/smoke.mjs shader.c ...
-      build.sh          build the worker + assemble the static site
+      build.sh          build everything + assemble the static site
       build-support.sh  build support_fixed.a (patched libLLVMSupport.a)
       build-spirv-tools.sh  build spirv-tools wasm (disassembler/validator)
+      build-spirv-cross.sh  build spirv-cross wasm (SPIR-V -> GLSL)
 
     out/   generated static site — serve this directory as-is
-      index.html app.js worker-boot.js spvclient.js
+      index.html compile.html vfx.html
+      app.js vfx.js worker-boot.js spvclient.js vfxclient.js
       worker.js worker.wasm
       spirv-tools.js spirv-tools.wasm
+      spirv-cross.js spirv-cross.wasm
       support_fixed.a           build intermediate
       headers/                  aclspv/spirv/clang headers + manifest.json
 
@@ -36,9 +47,10 @@ The heavy lifting comes from the emscripten build in `../essential/build-emc`
     sh src/build.sh           # rebuilds the whole out/ tree
 
 The one command orchestrates everything: it builds `support_fixed.a` and the
-SPIRV-Tools wasm when they are missing (`build-support.sh`,
-`build-spirv-tools.sh`), links `worker.js`/`worker.wasm`, copies the page
-sources into `out/`, and rebuilds `out/headers/` + `manifest.json`.
+SPIRV-Tools + SPIRV-Cross wasm when they are missing (`build-support.sh`,
+`build-spirv-tools.sh`, `build-spirv-cross.sh`), links
+`worker.js`/`worker.wasm`, copies the page sources into `out/`, and rebuilds
+`out/headers/` + `manifest.json`.
 
 Force the intermediates to be rebuilt too:
 
@@ -56,6 +68,30 @@ Testing headless
     node src/smoke.mjs                       # a few bundled rsc/ shaders
     node src/smoke.mjs ../essential/rsc/test/compile/*.c
     VER=4 node src/smoke.mjs <shader.c>      # SPIR-V minor version (default 3)
+
+VFX page contract
+-----------------
+
+The fragment shader (`_Fragment`, `__execmode0("7")`) receives, by location:
+
+    location 0  vec2   uv          (0..1, y down)
+    location 1  float  time        (seconds since start)
+    location 2  vec2   mouse       (0..1, same space as uv)
+    location 3  float  mouse_down  (1 while a mouse button is held)
+    location 4  flat int key       (keyCode of the key held, 0 if none)
+    location 0  vec4   color       (the fragment output)
+
+`_Location0..2` have named macros; the rest use `_Location("3")` etc., and
+the integer input needs `_Flat` (`__attribute__((annotate("aclspv_flat")))`).
+
+GLSL ES 3.00 matches fragment inputs to vertex outputs by NAME (a `layout`
+qualifier on fragment inputs is not allowed in `#version 300 es`).
+SPIRV-Cross names the fragment inputs `_<id>` (aclspv emits no OpName for
+variables); `spvc-glue.c` also reports them (`spvcglue_inputs`) so `vfx.js`
+builds a vertex-shader `out <type> <name>` with the same name — `in vec2 _25`
+matches `out vec2 _25`. the vfx driver feeds locations 0..4 from uv / time /
+pointer + keyboard state (see the contract above); integer inputs carry `_Flat`,
+so the vertex shader emits `flat out int` for them.
 
 Notes
 -----

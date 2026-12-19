@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aclspv playground · vfx</title>
+<style>
+	:root {
+		--bg: #14161a; --panel: #1c1f24; --line: #2a2f37; --text: #d7dce3;
+		--dim: #8b94a1; --accent: #7aa2f7; --good: #9ece6a; --bad: #f7768e;
+	}
+	* { box-sizing: border-box; }
+	html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+		font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+	body { display: flex; flex-direction: column; }
+	header { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+		border-bottom: 1px solid var(--line); background: var(--panel); }
+	header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+	header .sub { color: var(--dim); font-size: 12px; }
+	header .home { color: var(--dim); text-decoration: none; font-size: 16px; }
+	header .home:hover { color: var(--accent); }
+	header .navlink { color: var(--accent); text-decoration: none; font-size: 12px; }
+	header h1 .sep { color: var(--dim); font-weight: 400; }
+	#status { margin-left: auto; font-size: 12px; color: var(--dim); }
+	#status.ok { color: var(--good); }
+	#status.err { color: var(--bad); }
+	main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+	.pane { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+	.pane:last-child { border-right: 0; }
+	.toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+		border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+	.toolbar label { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
+	#hint { font-size: 11px; color: var(--dim); }
+	select, button { background: #262b33; color: var(--text); border: 1px solid var(--line);
+		border-radius: 5px; padding: 4px 8px; font: inherit; font-size: 12px; }
+	button { cursor: pointer; }
+	button:hover { border-color: var(--accent); }
+	button.primary { background: #2b3f6b; border-color: #3d57a0; }
+	button:disabled { opacity: .5; cursor: default; }
+	button.on { border-color: var(--accent); color: var(--accent); }
+	textarea, pre { flex: 1; margin: 0; padding: 10px 14px; overflow: auto; background: var(--bg);
+		color: var(--text); font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+		border: 0; outline: none; resize: none; white-space: pre; tab-size: 4; }
+	#view { flex: 1; display: flex; align-items: center; justify-content: center;
+		background: #0d0f12; min-height: 0; overflow: hidden; }
+	#gl { display: block; max-width: 100%; max-height: 100%; background: #000; }
+	#log { flex: 0 0 auto; max-height: 32%; border-top: 1px solid var(--line);
+		background: #16181c; color: var(--bad); padding: 8px 14px; font: 12px/1.45 ui-monospace, monospace;
+		white-space: pre-wrap; overflow: auto; display: none; }
+	#log.show { display: block; }
+	#log.info { color: var(--text); }
+	.tabs { display: flex; gap: 6px; margin-left: auto; }
+	.tabs button.on { border-color: var(--accent); color: var(--accent); }
+	@media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+	<a class="home" href="./index.html">&larr;</a>
+	<h1>aclspv playground <span class="sep">&middot;</span> vfx</h1>
+	<span class="sub">fragment shader &rarr; SPIR-V &rarr; GLSL ES 3.00 &rarr; WebGL2</span>
+	<a class="navlink" href="./compile.html">&larr; compile</a>
+	<span id="status">loading&hellip;</span>
+</header>
+<main>
+	<section class="pane">
+		<div class="toolbar">
+			<button id="compile" class="primary">Compile &amp; Run</button>
+			<button id="play">Pause</button>
+			<label>size
+				<select id="res">
+					<option value="256">256</option>
+					<option value="512" selected>512</option>
+					<option value="768">768</option>
+				</select>
+			</label>
+			<span class="tabs">
+				<button id="tabGlsl" class="on">GLSL</button>
+				<button id="tabSpv">SPIR-V</button>
+			</span>
+		</div>
+		<textarea id="src" spellcheck="false"></textarea>
+	</section>
+	<section class="pane">
+		<div class="toolbar">
+			<span id="hint">loc 0 uv (vec2) · loc 1 time (float) · loc 2 mouse (vec2) · loc 3 mouse_down (float) · loc 4 key (flat int) · Ctrl+Enter compiles</span>
+		</div>
+		<div id="view"><canvas id="gl"></canvas></div>
+		<pre id="log"></pre>
+	</section>
+</main>
+<script type="module" src="./vfx.js"></script>
+</body>
+</html>

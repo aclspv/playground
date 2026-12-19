@@ -10,6 +10,7 @@
 # (so a fresh checkout / clean out/ works):
 #   - build-support.sh      -> out/support_fixed.a (patched libLLVMSupport.a)
 #   - build-spirv-tools.sh  -> out/spirv-tools.{js,wasm}
+#   - build-spirv-cross.sh  -> out/spirv-cross.{js,wasm}
 # and then links the aclspv worker (`worker.c` + libclang + essential) into
 # out/worker.{js,wasm}, copies the page sources into out/, and rebuilds
 # out/headers/ + manifest.json.
@@ -19,12 +20,15 @@
 #
 # Layout:
 #   src/   hand-written sources (this script's directory): worker.c,
-#          spv-glue.c, index.html, app.js, worker-boot.js, spvclient.js,
+#          spv-glue.c, spvc-glue.c, index.html/compile.html/vfx.html,
+#          app.js/vfx.js, worker-boot.js, spvclient.js/vfxclient.js,
 #          smoke.mjs, build*.sh
 #   out/   generated static site, served as-is by any static HTTP server:
-#            index.html app.js worker-boot.js spvclient.js  (copied from src)
+#            index.html compile.html vfx.html             (copied from src)
+#            app.js vfx.js worker-boot.js spvclient.js vfxclient.js
 #            worker.js worker.wasm         (aclspv::essential + libclang)
 #            spirv-tools.js .wasm          (SPIRV-Tools disassembler/validator)
+#            spirv-cross.js .wasm          (SPIRV-Cross SPIR-V -> GLSL for vfx)
 #            support_fixed.a               (patched libLLVMSupport.a)
 #            headers/                      (device + clang headers + manifest)
 #
@@ -58,6 +62,11 @@ fi
 # intermediate 2: SPIRV-Tools wasm (disassembly + validation)
 if [ "$rebuild" = 1 ] || [ ! -f "$out/spirv-tools.js" ] || [ ! -f "$out/spirv-tools.wasm" ]; then
 	sh "$src/build-spirv-tools.sh"
+fi
+
+# intermediate 3: SPIRV-Cross wasm (SPIR-V -> GLSL for the vfx page)
+if [ "$rebuild" = 1 ] || [ ! -f "$out/spirv-cross.js" ] || [ ! -f "$out/spirv-cross.wasm" ]; then
+	sh "$src/build-spirv-cross.sh"
 fi
 
 llvm_lib="$emc/Projects/llvm/llvm-project/llvm/lib"
@@ -114,7 +123,10 @@ emcc -O0 "$src/worker.c" \
 	-o "$out/worker.js"
 
 # the static page (copied as-is into the site root)
-cp "$src/index.html" "$src/app.js" "$src/worker-boot.js" "$src/spvclient.js" "$out/"
+cp "$src/index.html" "$src/compile.html" "$src/vfx.html" \
+   "$src/app.js" "$src/vfx.js" \
+   "$src/worker-boot.js" "$src/spvclient.js" "$src/vfxclient.js" \
+   "$out/"
 
 # mount tree the page loads into the wasm VFS:
 #   out/headers/aclspv/  device headers     -> /playground/aclspv-inc
