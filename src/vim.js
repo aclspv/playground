@@ -14,7 +14,13 @@
 //                page's `command` handler)
 //     i/a/I/A    back to INSERT (at the cursor / after it / first / last)
 //     h j k l    move left / down / up / right;  0 $  line start / end
+//     w b e      word forward / back / to the end of the word
 //     g g / G    first / last line
+//     d<motion>  delete (dd line, de/dw/db, d$, d0, dj/dk, dG, dgg, ...)
+//     y<motion>  yank (yy, ye, yw, y$, yj, yG, ygg, ...)
+//     c<motion>  change (cc, ce, cw, c$, ...); enters INSERT
+//     =<motion>  re-indent (==, =G, =gg, =j, =k, =e, ...) by brace depth
+//     x X D C Y S s   delete / change / yank shorthands; p P paste
 //     Esc        stay in NORMAL
 //   v / V      VISUAL mode: v selects characters (inclusive), V whole lines;
 //              motions (h j k l 0 $ w b gg G) extend the selection, o swaps
@@ -149,12 +155,15 @@ export function attachVim(editor, opts) {
 	let cmdBuf = '';
 	let msgTimer = 0;
 	let pendingG = false;
+	let pendingOp = null;   // operator waiting for a motion: 'd' | 'y' | 'c' | '='
 	let desiredCol = null;
 	let reg = '';                 // yank/delete register
 	let regLine = false;          // register is linewise
 
 	function setMode(m) {
 		mode = m;
+		pendingOp = null;
+		pendingG = false;
 		const vim = !!getSetting('vimKeys');
 		ta.readOnly = vim && mode !== 'insert';
 		let label = '';
@@ -268,6 +277,20 @@ export function attachVim(editor, opts) {
 		while (i > 0 && isW(v[i - 1])) i--;
 		return i;
 	}
+	// e: end of the current / next word (inclusive target)
+	function eMotion(off) {
+		const v = ta.value;
+		const isW = (c) => !!c && /[A-Za-z0-9_]/.test(c);
+		let i = off;
+		if (i < v.length && isW(v[i])) {
+			while (i < v.length && isW(v[i])) i++;
+			return Math.max(off, i - 1);
+		}
+		while (i < v.length && !isW(v[i])) i++;
+		if (i >= v.length) return Math.max(off, v.length - 1);
+		while (i < v.length && isW(v[i])) i++;
+		return i - 1;
+	}
 
 	// move the cursor: in NORMAL move the caret; in VISUAL move the selection end
 	function moveBy(fn, keepCol) {
@@ -373,21 +396,139 @@ export function attachVim(editor, opts) {
 	function pasteNormal(before) {
 		if (!reg) { showMsg('nothing to paste'); return; }
 		const v = ta.value;
+		const off = ta.selectionStart;
 		if (regLine) {
-			const p = lineColAt(v, ta.selectionStart);
+			const ind = (/^[ \t]*/.exec(reg) || [''])[0].length;
+			const body = reg.endsWith('\n') ? reg : reg + '\n';
 			if (before) {
-				const at = lineStartOf(v, ta.selectionStart);
-				replaceRange(at, at, reg);
+				const at = lineStartOf(v, off);
+				replaceRange(at, at, body);
+				moveTo(Math.min(ta.value.length, at + ind));
 			} else {
-				const e = v.indexOf('\n', lineStartOf(v, ta.selectionStart));
-				const at = e < 0 ? v.length : e + 1;
-				replaceRange(at, at, (e < 0 ? '\n' : '') + reg.replace(/\n$/, ''));
+				const e = v.indexOf('\n', lineStartOf(v, off));
+				if (e < 0) {
+					const at = v.length;
+					replaceRange(at, at, '\n' + body.replace(/\n$/, ''));
+					moveTo(Math.min(ta.value.length, at + 1 + ind));
+				} else {
+					const at = e + 1;
+					replaceRange(at, at, body);
+					moveTo(Math.min(ta.value.length, at + ind));
+				}
 			}
 		} else {
-			const at = Math.min(v.length, ta.selectionStart + (before ? 0 : 1));
+			const at = Math.min(v.length, off + (before ? 0 : 1));
 			replaceRange(at, at, reg);
+			moveTo(Math.min(ta.value.length, at + Math.max(0, reg.length - 1)));
 		}
-		moveTo(Math.min(ta.value.length, ta.selectionStart + (regLine ? lineColAt(reg.replace(/\n$/, ''), reg.length).col : reg.length)));
+	}
+
+	// ── operators: d / y / c / = with a motion ─────────────────────────────
+	function lineRangeFor(l0, l1) {
+		const v = ta.value;
+		const a = Math.min(l0, l1), b = Math.max(l0, l1);
+		const s = lineStartOf(v, offsetAt(v, a, 0));
+		const e0 = lineStartOf(v, offsetAt(v, b, 0));
+		let e = v.indexOf('\n', e0);
+		e = e < 0 ? v.length : e + 1;
+		return { start: s, end: e, linewise: true };
+	}
+	// the range an operator covers for motion key `k` at the cursor. null
+	// when `k` is not a motion.
+	function opRange(k) {
+		const v = ta.value;
+		const off = ta.selectionStart;
+		const ls = lineStartOf(v, off), le = lineEndOf(v, off);
+		const p = lineColAt(v, off);
+		const total = v.split('\n').length;
+		switch (k) {
+			case 'w': return { start: off, end: Math.max(off, wMotion(off)), linewise: false };
+			case 'b': return { start: Math.min(off, bMotion(off)), end: off, linewise: false };
+			case 'e': return { start: off, end: Math.min(v.length, eMotion(off) + 1), linewise: false };
+			case 'h': return { start: Math.max(ls, off - 1), end: off, linewise: false };
+			case 'l': return { start: off, end: Math.min(le, off + 1), linewise: false };
+			case '0': return { start: ls, end: off, linewise: false };
+			case '$': return { start: off, end: le, linewise: false };
+			case 'j': return lineRangeFor(p.line, Math.min(total - 1, p.line + 1));
+			case 'k': return lineRangeFor(Math.max(0, p.line - 1), p.line);
+			case 'G': return lineRangeFor(p.line, total - 1);
+			case 'gg': return lineRangeFor(0, p.line);
+		}
+		return null;
+	}
+
+	// brace-depth re-indent of the lines in `r` (`=` operator). braces inside
+	// strings and comments are ignored; lines starting with `}` dedent.
+	function autoIndentRange(r) {
+		const v = ta.value;
+		let endOff = r.end;
+		if (r.linewise && endOff > r.start && v[endOff - 1] === '\n') endOff -= 1;
+		const l0 = lineColAt(v, r.start).line;
+		const l1 = lineColAt(v, Math.max(r.start, endOff)).line;
+		const lines = v.split('\n');
+		// count brace depth at the start of the file, skipping literals and comments
+		let depth = 0, inBlock = false;
+		const scan = (line) => {
+			let inStr = 0;
+			for (let i = 0; i < line.length; i++) {
+				const c = line[i], n = line[i + 1];
+				if (inBlock) { if (c === '*' && n === '/') { inBlock = false; i++; } continue; }
+				if (inStr) { if (c === '\\') { i++; continue; } if (c === inStr) inStr = 0; continue; }
+				if (c === '/' && n === '/') break;
+				if (c === '/' && n === '*') { inBlock = true; i++; continue; }
+				if (c === '"' || c === "'") { inStr = c; continue; }
+				if (c === '{') depth++;
+				else if (c === '}') depth = Math.max(0, depth - 1);
+			}
+		};
+		for (let l = 0; l < l0; l++) scan(lines[l]);
+		for (let l = l0; l <= l1; l++) {
+			const t = lines[l].trim();
+			const d = t.startsWith('}') ? Math.max(0, depth - 1) : depth;
+			lines[l] = t ? '\t'.repeat(d) + t : '';
+			scan(t);
+		}
+		const start = lineStartOf(v, offsetAt(v, l0, 0));
+		const e0 = lineStartOf(v, offsetAt(v, l1, 0));
+		let end = v.indexOf('\n', e0);
+		if (end < 0) end = v.length;
+		replaceRange(start, end, lines.slice(l0, l1 + 1).join('\n'));
+		moveTo(start);
+	}
+
+	function doOpRange(op, r) {
+		const v = ta.value;
+		if (r.start === r.end && !r.linewise) return;
+		if (op === '=') { autoIndentRange(r); return; }
+		const text = v.slice(r.start, r.end);
+		yankText(text, r.linewise);
+		if (op === 'y') { moveTo(Math.min(r.start, ta.value.length)); return; }
+		let end = r.end;
+		// `cc` / `S`: change keeps the line; the newline stays put
+		if (op === 'c' && r.linewise && end > r.start && v[end - 1] === '\n' && end - 1 > r.start)
+			end -= 1;
+		else if (op === 'c' && r.linewise && end > r.start && v[end - 1] === '\n')
+			end -= 1;
+		replaceRange(r.start, end, '');
+		if (op === 'c') { setMode('insert'); moveTo(Math.min(ta.value.length, r.start)); }
+		else moveTo(Math.min(ta.value.length, r.start));
+	}
+
+	function applyOperator(op, k) {
+		const v = ta.value;
+		if (k === op && op !== '=') {           // dd / yy / cc: linewise current line
+			const p = lineColAt(v, ta.selectionStart);
+			doOpRange(op, lineRangeFor(p.line, p.line));
+			return;
+		}
+		if (k === '=' && op === '=') {          // ==: current line
+			const p = lineColAt(v, ta.selectionStart);
+			autoIndentRange(lineRangeFor(p.line, p.line));
+			return;
+		}
+		const r = opRange(k);
+		if (!r) { showMsg('E: unknown motion after ' + op + ': ' + k); return; }
+		doOpRange(op, r);
 	}
 
 	// ── key handling ─────────────────────────────────────────────────────────
@@ -411,6 +552,7 @@ export function attachVim(editor, opts) {
 		}
 		if (ev.key === 'Escape') {
 			ev.preventDefault();
+			pendingOp = null;
 			if (mode === 'visual') leaveVisual(); else setMode('normal');
 			return;
 		}
@@ -418,9 +560,29 @@ export function attachVim(editor, opts) {
 
 		if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
 		const k = ev.key;
+		// a bare modifier press (Shift before 'G', ...) is not a command key
+		if (k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta' || k === 'CapsLock' || k === 'AltGraph' || k === 'OS') return;
 		if (pendingG) {
 			pendingG = false; ev.preventDefault();
-			if (k === 'g') { if (mode === 'visual') { vCursor = 0; applyVisual(); } else { moveTo(0); desiredCol = null; } }
+			if (k === 'g') {
+				if (pendingOp) { const op = pendingOp; pendingOp = null; applyOperator(op, 'gg'); }
+				else if (mode === 'visual') { vCursor = 0; applyVisual(); }
+				else { moveTo(0); desiredCol = null; }
+			} else if (pendingOp) {
+				showMsg('E: unknown motion after ' + pendingOp + ': g' + k);
+				pendingOp = null;
+			}
+			return;
+		}
+		// operator pending: the next key is its motion (or doubles it: dd, yy, ...)
+		if (pendingOp) {
+			ev.preventDefault();
+			if (k === 'Escape') { pendingOp = null; setMode('normal'); return; }
+			const op = pendingOp;
+			if (k === 'g') { pendingG = true; return; }
+			if (k === op || opRange(k)) { pendingOp = null; applyOperator(op, k); return; }
+			pendingOp = null;
+			showMsg('E: no motion for ' + op + ': ' + k);
 			return;
 		}
 
@@ -437,6 +599,15 @@ export function attachVim(editor, opts) {
 				case '$': ev.preventDefault(); moveBy((o) => { const e = lineEndOf(ta.value, o), s = lineStartOf(ta.value, o); return e > s ? e - 1 : e; }); return;
 				case 'w': ev.preventDefault(); moveBy(wMotion); return;
 				case 'b': ev.preventDefault(); moveBy(bMotion); return;
+				case 'e': ev.preventDefault(); moveBy(eMotion); return;
+				case '=': {
+					ev.preventDefault();
+					const r = visualRange();
+					const vr = vLine ? r : { start: lineStartOf(ta.value, r.start), end: r.end, linewise: false };
+					autoIndentRange(vr);
+					leaveVisual();
+					return;
+				}
 				case 'G': ev.preventDefault(); moveBy(() => Math.max(0, ta.value.length - 1)); return;
 				case 'g': ev.preventDefault(); pendingG = true; return;
 				case 'y': {
@@ -475,6 +646,15 @@ export function attachVim(editor, opts) {
 
 		// NORMAL mode
 		switch (k) {
+			case 'd': case 'y': case 'c': case '=': ev.preventDefault(); pendingOp = k; return;
+			case 'x': ev.preventDefault(); { const v = ta.value, o = ta.selectionStart, le = lineEndOf(v, o); if (o < le) doOpRange('d', { start: o, end: o + 1, linewise: false }); } return;
+			case 'X': ev.preventDefault(); { const v = ta.value, o = ta.selectionStart, ls = lineStartOf(v, o); if (o > ls) doOpRange('d', { start: o - 1, end: o, linewise: false }); } return;
+			case 'D': ev.preventDefault(); { const v = ta.value, o = ta.selectionStart; doOpRange('d', { start: o, end: lineEndOf(v, o), linewise: false }); } return;
+			case 'C': ev.preventDefault(); { const v = ta.value, o = ta.selectionStart; doOpRange('c', { start: o, end: lineEndOf(v, o), linewise: false }); } return;
+			case 'Y': ev.preventDefault(); { const p = lineColAt(ta.value, ta.selectionStart); doOpRange('y', lineRangeFor(p.line, p.line)); } return;
+			case 'S': ev.preventDefault(); { const p = lineColAt(ta.value, ta.selectionStart); doOpRange('c', lineRangeFor(p.line, p.line)); } return;
+			case 's': ev.preventDefault(); { const v = ta.value, o = ta.selectionStart, le = lineEndOf(v, o); doOpRange('c', { start: o, end: Math.min(le, o + 1), linewise: false }); } return;
+			case 'e': ev.preventDefault(); moveBy(eMotion); return;
 			case 'K': ev.preventDefault(); doDocument(); return;
 			case ':': ev.preventDefault(); openCmd(); return;
 			case 'v': ev.preventDefault(); startVisual(false); return;

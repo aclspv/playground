@@ -184,10 +184,14 @@ behaviour):
   hover info; a macro shows its `#define` and how the preprocessor inflates
   it), `:` opens a command line: `:w` + Enter compiles (like the Compile
   button), `:e <example>` / `:tabn` / `:tabp` switch examples on the vfx page.
-  `h j k l`, `w b`, `0 $`, `gg`, `G` move the cursor. `v`/`V` enter VISUAL
-  mode (characters / whole lines): motions extend the selection, `o` swaps
-  the ends, `y` yanks, `d`/`x` deletes, `c` changes, `>`/`<` indent, `p`/`P`
-  paste in NORMAL, `Esc` returns to NORMAL. With vim keys on, the pointer
+  `h j k l`, `w b e`, `0 $`, `gg`, `G` move the cursor. Operators take a
+  motion: `d`/`y`/`c`/`=` with `w b e h l 0 $ j k G gg`, doubled for the
+  line (`dd`, `yy`, `cc`, `==`), plus `x X D C Y S s`; `=` re-indents by brace
+  depth (`=G`, `=gg`, `=j`, ...); `p`/`P` paste the yank/delete register
+  (linewise below/above, charwise after/before). `v`/`V` enter VISUAL mode
+  (characters / whole lines): motions extend the selection, `o` swaps the
+  ends, `y` yanks, `d`/`x` deletes, `c` changes, `>`/`<`/`=` indent, `Esc`
+  returns to NORMAL. With vim keys on, the pointer
   hover is off (the document is only shown by `K`); the document tooltip
   disappears as soon as the text cursor moves.
 * **rel. numbers**: a gutter that shows the cursor line's absolute line
