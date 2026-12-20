@@ -55,17 +55,20 @@ Build
 The heavy lifting comes from the emscripten build in `../essential/build-emc`
 (libclang + llvm support archives already built for wasm).
 
-    sh src/build.sh           # rebuilds the whole out/ tree
+    make                      # rebuilds out/ incrementally
 
-The one command orchestrates everything: it builds `support_fixed.a` and the
-SPIRV-Tools + SPIRV-Cross wasm when they are missing (`build-support.sh`,
-`build-spirv-tools.sh`, `build-spirv-cross.sh`), links
-`worker.js`/`worker.wasm`, copies the page sources into `out/`, and rebuilds
-`out/headers/` + `manifest.json`.
+`make` (root `Makefile`) is the real build; `src/build.sh` is a compat wrapper
+that `exec`s it. It links `worker.js`/`worker.wasm`, builds `support_fixed.a`
+and the SPIRV-Tools + SPIRV-Cross wasm when needed, copies the page sources
+into `out/`, and rebuilds `out/headers/` + `manifest.json` — only when inputs
+change.
 
-Force the intermediates to be rebuilt too:
+Rebuild intermediates from scratch:
 
-    ACLSPV_REBUILD=1 sh src/build.sh
+    make -B support spirv-tools spirv-cross
+
+Env overrides: `ACLSPV_OUT`, `ACLSPV_EMC`, `ACLSPV_SRC`, `ACLSPV_CLANG_HEADERS`
+(and the `SPIRV_*` src/build dirs; see the Makefile).
 
 Serve and open
 --------------
