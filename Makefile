@@ -217,13 +217,14 @@ $(HEADERS_STAMP): $(HEADER_DEPS) | $(OUT)
 # --- license ----------------------------------------------------------------
 license: $(OUT)/license.html $(OUT)/LICENSE
 
-$(OUT)/LICENSE: $(ESS)/LICENSE | $(OUT)
+$(OUT)/LICENSE: $(CURDIR)/LICENSE | $(OUT)
 	cp $< $@
 
 $(OUT)/license.html: $(SRC)/gen-license.sh $(ESS)/LICENSE | $(OUT)
 	set -eu; \
 	emcc_dir=$$(dirname "$$(command -v emcc 2>/dev/null || echo /usr/lib/emscripten/emcc)"); \
 	sh "$(SRC)/gen-license.sh" "$(OUT)/license.html" \
+		"playground=$(CURDIR)/LICENSE" \
 		"essential=$(ESS)/LICENSE" \
 		"llvm=$(CLANG_HEADERS)/../../LICENSE.TXT" \
 		"spirv-tools=$(SPV_TOOLS_SRC)/LICENSE" \

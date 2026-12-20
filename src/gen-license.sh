@@ -8,6 +8,7 @@
 # back to an upstream link.
 #
 # Project licenses (per the aclspv org profile README and upstream projects):
+#   this playground     AGPL-3.0-or-later (this repository)
 #   aclspv::essential   Apache-2.0 WITH LLVM-exception
 #   LLVM / Clang        Apache-2.0 WITH LLVM-exception
 #   SPIRV-Tools         Apache-2.0
@@ -64,7 +65,8 @@ emit_pre() {
 
 # project table: key|name|what|used|license|url|bundled
 # (kept in shell, no python)
-PROJECTS='essential|aclspv::essential|the compiler core: annotated C-family source to SPIR-V|the wasm worker (<code>worker.wasm</code>, compiled with libclang) and the vfx examples|Apache-2.0 WITH LLVM-exception|https://github.com/aclspv/essential|bundled
+PROJECTS='playground|aclspv playground (this site)|this static WebAssembly playground (the source in this repository)|the page, worker glue and build scripts you are reading|AGPL-3.0-or-later|https://github.com/aclspv/essential|bundled
+essential|aclspv::essential|the compiler core: annotated C-family source to SPIR-V|the wasm worker (<code>worker.wasm</code>, compiled with libclang) and the vfx examples|Apache-2.0 WITH LLVM-exception|https://github.com/aclspv/essential|bundled
 llvm|LLVM / Clang (libclang)|the C front-end, LLVM libraries and clang builtin headers|linked into the wasm worker (<code>worker.wasm</code>) and the mounted headers|Apache-2.0 WITH LLVM-exception|https://github.com/llvm/llvm-project/blob/main/LICENSE.TXT|bundled
 spirv-tools|SPIRV-Tools|the SPIR-V assembler, disassembler and validator|the <code>spirv-tools.wasm</code> module (disassemble / validate on the compile page)|Apache-2.0|https://github.com/KhronosGroup/SPIRV-Tools/blob/main/LICENSE|bundled
 spirv-cross|SPIRV-Cross|SPIR-V to GLSL/HLSL/MSL translator|the <code>spirv-cross.wasm</code> module (SPIR-V to GLSL ES 3.00 on the vfx page)|Apache-2.0|https://github.com/KhronosGroup/SPIRV-Cross/blob/main/LICENSE|bundled

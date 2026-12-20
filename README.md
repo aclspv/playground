@@ -132,8 +132,11 @@ NDC, y down like Vulkan).
 Licenses
 --------
 
-`license.html` (rendered by `gen-license.sh`) lists the licenses per project:
-each bundled project with what it is, what the site uses it for, and its full
+This playground's own source (this repository) is **AGPL-3.0-or-later**; see
+[`LICENSE`](./LICENSE).
+
+`license.html` (rendered by `gen-license.sh`) lists the licenses per bundled
+project: each with what it is, what the site uses it for, and its full
 license text.
 
 * `aclspv::essential` and LLVM / Clang (libclang) are Apache-2.0 WITH
@@ -144,7 +147,7 @@ license text.
 * the linked-only aclspv repositories `aclspv`, `acli` and `LearnVulkan` are
   GPL-3.0-or-later
 
-`out/LICENSE` is the essential LICENSE, copied from `essential/LICENSE`.
+`out/LICENSE` is this repository's AGPL-3.0-or-later license.
 
 LSP
 ---
