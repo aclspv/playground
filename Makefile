@@ -220,10 +220,10 @@ license: $(OUT)/license.html $(OUT)/LICENSE
 $(OUT)/LICENSE: $(ESS)/LICENSE | $(OUT)
 	cp $< $@
 
-$(OUT)/license.html: $(SRC)/gen-license.py $(ESS)/LICENSE | $(OUT)
+$(OUT)/license.html: $(SRC)/gen-license.sh $(ESS)/LICENSE | $(OUT)
 	set -eu; \
 	emcc_dir=$$(dirname "$$(command -v emcc 2>/dev/null || echo /usr/lib/emscripten/emcc)"); \
-	python3 "$(SRC)/gen-license.py" "$(OUT)/license.html" \
+	sh "$(SRC)/gen-license.sh" "$(OUT)/license.html" \
 		"essential=$(ESS)/LICENSE" \
 		"llvm=$(CLANG_HEADERS)/../../LICENSE.TXT" \
 		"spirv-tools=$(SPV_TOOLS_SRC)/LICENSE" \

@@ -30,7 +30,7 @@ Layout
       index.html        landing page (links compile + vfx + license)
       compile.html      the compile page
       vfx.html          the vfx (shader art) page
-      gen-license.py    renders the per-project licenses page (license.html)
+      gen-license.sh    renders the per-project licenses page (license.html)
       gen-icon.sh       renders the logo example -> favicon assets
       smoke.mjs         headless harness: node src/smoke.mjs shader.c ...
       build.sh          build everything + assemble the static site
@@ -132,7 +132,7 @@ NDC, y down like Vulkan).
 Licenses
 --------
 
-`license.html` (rendered by `gen-license.py`) lists the licenses per project:
+`license.html` (rendered by `gen-license.sh`) lists the licenses per project:
 each bundled project with what it is, what the site uses it for, and its full
 license text.
 
