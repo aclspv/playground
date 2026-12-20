@@ -93,8 +93,7 @@ footer a { color: var(--dim); }
 				storage class, locations and built-ins, and aclspv lowers the C through
 				clang's AST into a SPIR-V module; Vulkan/shader lane or OpenCL/kernel
 				lane, depending on the chosen memory model.</p>
-				<p>The project lives on the <strong><a
-										    href="https://github.com/aclspv/" target="_blank" rel="noopener">aclspv</a></strong>
+				<p>The project lives on the <strong><a href="https://github.com/aclspv/" target="_blank" rel="noopener">aclspv</a></strong>
 				GitHub organisation. This page is the <strong>aclspv::essential</strong>
 				compiler (plus libclang, SPIRV-Tools and SPIRV-Cross) compiled to
 				WebAssembly and running entirely in your browser. Nothing leaves the
@@ -103,30 +102,21 @@ footer a { color: var(--dim); }
 
 			<section class="about">
 				<h2>Why I made it.</h2>
-				<p>aclspv::essential is an experiment: write shaders in annotated C-family
-				source instead of a shading language, and compile them straight to SPIR-V.
-				A compiler is not finished by being written; it is finished by being used,
-				by shaders that surprise it. The playground is the first place it can be
-				tried without installing a toolchain: the real compiler, in the browser,
-				on shaders you write.</p>
+				<p>I first used clspv with Vulkan because I wanted more than one entry point.
+				Its build was not for me (the C API leans on C++ features and is wired to a
+				specific LLVM version), and the memory bugs I hit were not explicit enough to
+				debug. I wanted to understand Vulkan and SPIR-V, so I started writing this
+				compiler while reading the SPIR-V spec. Now entry points are flexible by
+				design, and the interface stays modular per entry point; easier to track.</p>
 			</section>
 
 			<section class="about">
-				<h2>Why I would use it.</h2>
-				<p>The feedback loop is one page: edit, compile, read the SPIR-V, run the
-				shader on WebGL2. The annotations stay in front of you, the compiler's
-				diagnostics point at your source, and nothing you write leaves the tab. It
-				is where I test the compiler.</p>
-			</section>
-
-			<section class="about">
-				<h2>Why you should use it.</h2>
-				<p>If you are curious whether the GPU can be programmed from C you can read
-				and change yourself, this is the cheapest way to find out: no shading
-				language to learn before the first triangle, no install, and the SPIR-V
-				right there to inspect. If you run Vulkan, LearnVulkan uses the same
-				compiler; every shader you write here is a shader you can take there, and
-				every bug you find is one the compiler will not have next time.</p>
+				<h2>Why you would use it.</h2>
+				<p>aclspv lets you write shaders in annotated C: flexible, verbose entry
+				points; a portable core; and headers you can share with existing C code.
+				This playground is the cheapest way to try it; edit, compile, read the
+				SPIR-V, run it on WebGL2. If you run Vulkan, LearnVulkan uses the same
+				compiler; a shader you write here is a shader you can take there.</p>
 			</section>
 
 			<section class="about">
