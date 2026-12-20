@@ -99,14 +99,34 @@ footer a { color: var(--dim); }
 				compiler (plus libclang, SPIRV-Tools and SPIRV-Cross) compiled to
 				WebAssembly and running entirely in your browser. Nothing leaves the
 				page; the shader source is compiled locally.</p>
-				<ul class="features">
-					<li><strong>Compile</strong>; edit annotated C, compile to SPIR-V, read the
-						SPIRV-Tools disassembly, the raw word stream, and the validator result.
-						Pick the SPIR-V version, memory model and addressing model.</li>
-					<li><strong>VFX</strong>; compile a <code>_Fragment</code> shader, convert the
-						SPIR-V to GLSL ES 3.00 with SPIRV-Cross, and run it on a WebGL2 canvas
-						with live <code>uv</code>, <code>time</code>, mouse and keyboard inputs.</li>
-				</ul>
+			</section>
+
+			<section class="about">
+				<h2>Why I made it.</h2>
+				<p>aclspv::essential is an experiment: write shaders in annotated C-family
+				source instead of a shading language, and compile them straight to SPIR-V.
+				A compiler is not finished by being written; it is finished by being used,
+				by shaders that surprise it. The playground is the first place it can be
+				tried without installing a toolchain: the real compiler, in the browser,
+				on shaders you write.</p>
+			</section>
+
+			<section class="about">
+				<h2>Why I would use it.</h2>
+				<p>The feedback loop is one page: edit, compile, read the SPIR-V, run the
+				shader on WebGL2. The annotations stay in front of you, the compiler's
+				diagnostics point at your source, and nothing you write leaves the tab. It
+				is where I test the compiler.</p>
+			</section>
+
+			<section class="about">
+				<h2>Why you should use it.</h2>
+				<p>If you are curious whether the GPU can be programmed from C you can read
+				and change yourself, this is the cheapest way to find out: no shading
+				language to learn before the first triangle, no install, and the SPIR-V
+				right there to inspect. If you run Vulkan, LearnVulkan uses the same
+				compiler; every shader you write here is a shader you can take there, and
+				every bug you find is one the compiler will not have next time.</p>
 			</section>
 
 			<section class="about">
@@ -192,7 +212,7 @@ footer a { color: var(--dim); }
 			</nav>
 		</main>
 		<footer>
-			aclspv playground &middot; static, client-side WebAssembly &middot;
+			aclspv &middot; static, client-side WebAssembly &middot;
 			<a href="https://github.com/aclspv/" target="_blank" rel="noopener">source</a> &middot;
 			<a href="./license.html">Licenses</a>
 		</footer>
