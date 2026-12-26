@@ -20,7 +20,7 @@ const C_KEYWORDS = new Set(('auto break case char const continue default do doub
 const C_TYPES = new Set(('f32 f64 i32 u32 i64 u64 i16 u16 i8 u8 bf16 f16 bool f32x2 f32x3 f32x4 ' +
 	'i32x2 i32x3 i32x4 u32x2 u32x3 u32x4').split(' '));
 
-// aclspv annotations and helper macros (see essential/rsc/inc/aclspv)
+// aclspv annotations and helper macros (see essential/rsc/inc/aclspv-dev)
 const C_ANNOT = /^(_[A-Z]|__[a-z])/;
 
 const GLSL_KEYWORDS = new Set(('attribute const uniform varying buffer shared coherent volatile restrict ' +

@@ -162,6 +162,7 @@ $(OUT)/spirv-cross.js $(OUT)/spirv-cross.wasm: $(SPVC_OBJS) | $(OUT)
 worker: $(OUT)/worker.js
 
 WORKER_DEPS := $(EMC)/libaclspv-essential.a $(EMC)/CMakeFiles/aclspv-aclmem.dir/flags.make
+WORKER_DEPS += $(EMC)/CMakeFiles/aclspv-aclmem.dir/includes_C.rsp
 WORKER_DEPS += $(wildcard $(EMC)/Projects/llvm/llvm-project/llvm/tools/clang/tools/libclang/CMakeFiles/libclang.dir/*.o)
 WORKER_DEPS += $(wildcard $(EMC)/Projects/llvm/llvm-project/llvm/lib/libclang*.a)
 WORKER_DEPS += $(wildcard $(EMC)/Projects/llvm/llvm-project/llvm/lib/libLLVM*.a)
@@ -170,14 +171,16 @@ $(OUT)/worker.js $(OUT)/worker.wasm: $(SRC)/worker.c $(OUT)/support_fixed.a $(WO
 	set -eu; \
 	defs_file=$$(mktemp); trap 'rm -f "$$defs_file"' EXIT; \
 	grep '^C_DEFINES' "$(EMC)/CMakeFiles/aclspv-aclmem.dir/flags.make" | cut -d= -f2- | sed 's/\\"/"/g' > "$$defs_file"; \
+	inc_rsp='$(EMC)/CMakeFiles/aclspv-aclmem.dir/includes_C.rsp'; \
+	if [ -f "$$inc_rsp" ]; then \
+		inc_flags="@$$inc_rsp"; \
+	else \
+		inc_flags="-I$(ESS)/inc -I$(EMC)/3rdinc"; \
+	fi; \
 	libclang_objs=$$(ls "$(EMC)"/Projects/llvm/llvm-project/llvm/tools/clang/tools/libclang/CMakeFiles/libclang.dir/*.o); \
 	emcc -O2 "$(SRC)/worker.c" \
 		$$(cat "$$defs_file") \
-		-I"$(ESS)/inc" \
-		-I"$(ESS)/.submod/ae2f/Core/inc" \
-		-I"$(EMC)/Projects/ae2f/Core/inc" \
-		-I"$(ESS)/.submod/ae2f/Pat/inc" \
-		-I"$(EMC)/3rdinc" \
+		$$inc_flags \
 		-Wl,--start-group \
 			$$libclang_objs \
 			"$(EMC)/Projects/llvm/llvm-project/llvm/lib"/libclang*.a \
@@ -200,15 +203,15 @@ $(OUT)/worker.js $(OUT)/worker.wasm: $(SRC)/worker.c $(OUT)/support_fixed.a $(WO
 # --- headers + manifest (mounted into wasm VFS) -----------------------------
 headers: $(HEADERS_STAMP)
 
-HEADER_DEPS := $(shell find $(ESS)/rsc/inc/aclspv -type f 2>/dev/null) \
+HEADER_DEPS := $(shell find $(ESS)/rsc/inc/aclspv-dev -type f 2>/dev/null) \
 	$(shell find $(EMC)/3rdinc/spirv -type f 2>/dev/null) \
 	$(shell find $(CLANG_HEADERS) -type f 2>/dev/null)
 
 $(HEADERS_STAMP): $(HEADER_DEPS) | $(OUT)
 	set -eu; \
 	rm -rf "$(OUT)/headers"; \
-	mkdir -p "$(OUT)/headers/aclspv" "$(OUT)/headers/clang"; \
-	cp -r "$(ESS)/rsc/inc/aclspv/." "$(OUT)/headers/aclspv/"; \
+	mkdir -p "$(OUT)/headers/aclspv-dev" "$(OUT)/headers/clang"; \
+	cp -r "$(ESS)/rsc/inc/aclspv-dev/." "$(OUT)/headers/aclspv-dev/"; \
 	cp -r "$(EMC)/3rdinc/spirv" "$(OUT)/headers/spirv"; \
 	cp -r "$(CLANG_HEADERS)/." "$(OUT)/headers/clang/"; \
 	python3 -c "import json,os,sys; root=sys.argv[1]; names=[os.path.relpath(os.path.join(dp,f),root).replace(os.sep,'/') for dp,_,fs in os.walk(root) for f in fs if os.path.relpath(os.path.join(dp,f),root)!='manifest.json']; print(json.dumps(sorted(names)))" "$(OUT)/headers" > "$(OUT)/headers/manifest.json"; \

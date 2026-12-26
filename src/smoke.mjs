@@ -42,9 +42,9 @@ async function makeWorker() {
 	FS.writeFile('/playground/worker', 'x');
 	mkdirp('/lib/clang/24');
 	loadDir(path.join(headersDir, 'clang'), '/lib/clang/24');
-	mkdirp('/playground/aclspv-inc/aclspv');
+	mkdirp('/playground/aclspv-inc/aclspv-dev');
 	mkdirp('/playground/aclspv-inc/spirv');
-	loadDir(path.join(headersDir, 'aclspv'), '/playground/aclspv-inc/aclspv');
+	loadDir(path.join(headersDir, 'aclspv-dev'), '/playground/aclspv-inc/aclspv-dev');
 	loadDir(path.join(headersDir, 'spirv'), '/playground/aclspv-inc/spirv');
 
 	const writeStr = (s) => {

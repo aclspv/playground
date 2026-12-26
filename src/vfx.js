@@ -467,13 +467,13 @@ async function doCompile() {
 	}
 }
 
-const SAMPLE = `#include <aclspv/entrypoint.h>
-#include <aclspv/execmode.h>
-#include <aclspv/decor.h>
-#include <aclspv/storage_class.h>
-#include <aclspv/flt.h>
-#include <aclspv/int.h>
-#include <aclspv/vec.h>
+const SAMPLE = `#include <aclspv-dev/entrypoint.h>
+#include <aclspv-dev/execmode.h>
+#include <aclspv-dev/decor.h>
+#include <aclspv-dev/storage_class.h>
+#include <aclspv-dev/flt.h>
+#include <aclspv-dev/int.h>
+#include <aclspv-dev/vec.h>
 
 typedef __vec(f32, 2) f32x2;
 typedef __vec(f32, 3) f32x3;

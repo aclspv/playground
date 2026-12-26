@@ -368,11 +368,11 @@ EMSCRIPTEN_KEEPALIVE
 int worker_selftest(const char* c_inc) {
 	s_pin_single_thread();
 	static const char src[] =
-		"#include <aclspv/entrypoint.h>\n"
-		"#include <aclspv/decor.h>\n"
-		"#include <aclspv/storage_class.h>\n"
-		"#include <aclspv/flt.h>\n"
-		"#include <aclspv/vec.h>\n"
+		"#include <aclspv-dev/entrypoint.h>\n"
+		"#include <aclspv-dev/decor.h>\n"
+		"#include <aclspv-dev/storage_class.h>\n"
+		"#include <aclspv-dev/flt.h>\n"
+		"#include <aclspv-dev/vec.h>\n"
 		"_Fragment\n"
 		"void fs(_Location0 _Input f32x4* in0, _Location0 _Output f32x4* out0) { *out0 = *in0; }\n";
 	char argv[512];
@@ -400,7 +400,7 @@ int worker_selftest(const char* c_inc) {
  * 0-based column in bytes of the line (the editor is ASCII in practice).
  *
  * Go-to-definition is restricted to the edited file: a symbol declared in an
- * included header (`aclspv/flt.h`) reports `external` instead of a location,
+ * included header (`aclspv-dev/flt.h`) reports `external` instead of a location,
  * because the page cannot open that file. */
 
 static CXIndex s_lsp_idx = 0;
@@ -1123,7 +1123,7 @@ char* worker_lsp_hover(int c_line, int c_col) {
 /* go-to-definition at (line, col). only a definition inside the edited file
  * yields a location:
  *   {"ok":true,"line":n,"col":n,"name":"..."}
- *   {"ok":false,"reason":"external","file":"aclspv/flt.h"}  (outside this file)
+ *   {"ok":false,"reason":"external","file":"aclspv-dev/flt.h"}  (outside this file)
  *   {"ok":false,"reason":"none"}                             (nothing to jump to)
  * `external` is the "no outer-file goto definition" case: the client just
  * shows the note instead of jumping. */

@@ -47,7 +47,7 @@ Layout
       spirv-tools.js spirv-tools.wasm
       spirv-cross.js spirv-cross.wasm
       support_fixed.a           build intermediate
-      headers/                  aclspv/spirv/clang headers + manifest.json
+      headers/                  aclspv-dev/spirv/clang headers + manifest.json
 
 Build
 -----
@@ -169,7 +169,7 @@ Messages are JSON-RPC-ish over the worker channel: `initialize`,
   preprocessor macro shows its `#define` and the expanded (inflated) text,
   with the call arguments substituted.
 * **definition** is F12 or Ctrl+Click / Cmd+Click; it jumps only inside the
-  edited file. A symbol declared in an included header (`aclspv/flt.h`)
+  edited file. A symbol declared in an included header (`aclspv-dev/flt.h`)
   reports `external` and shows `defined in <header>; outside this file, no
   jump` (no outer-file goto).
 * **completion** is Ctrl+Space.
