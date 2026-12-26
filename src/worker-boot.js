@@ -84,15 +84,15 @@ async function compile(job) {
 	const M = await ensureModule();
 	const srcPtr = writeStr(M, job.src);
 	const argvPtr = writeStr(M, job.argv);
+	let r = 0;
 	try {
-		const r = M.ccall('worker_compile', 'number',
+		r = M.ccall('worker_compile', 'number',
 			['number','number','number','number','number','number','number'],
 			[srcPtr, argvPtr, job.flags | 1, job.verSpvMajor, job.verSpvMinor,
 			 job.mdlAddr, job.mdlMem]);
-		const res = JSON.parse(readStr(M, r));
-		M.ccall('worker_free', null, ['number'], [r]);
-		return res;
+		return JSON.parse(readStr(M, r));
 	} finally {
+		if (r) M.ccall('worker_free', null, ['number'], [r]);
 		M._free(srcPtr);
 		M._free(argvPtr);
 	}
@@ -115,18 +115,22 @@ async function compile(job) {
 
 function callStr(M, fn, ...args) {
 	const r = M.ccall(fn, 'number', args.map(() => 'number'), args);
-	const out = readStr(M, r);
-	M.ccall('worker_free', null, ['number'], [r]);
-	return out;
+	try {
+		return readStr(M, r);
+	} finally {
+		M.ccall('worker_free', null, ['number'], [r]);
+	}
 }
 
 function callStr1(M, fn, str) {
 	const p = writeStr(M, str);
 	const r = M.ccall(fn, 'number', ['number'], [p]);
 	M._free(p);
-	const out = readStr(M, r);
-	M.ccall('worker_free', null, ['number'], [r]);
-	return out;
+	try {
+		return readStr(M, r);
+	} finally {
+		M.ccall('worker_free', null, ['number'], [r]);
+	}
 }
 
 const lspDocs = new Map(); // uri -> text

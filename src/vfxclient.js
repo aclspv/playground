@@ -36,9 +36,11 @@ async function callStr(words, fn, str) {
 	try {
 		const r = M.ccall(fn, 'number', ['number', 'number', 'string'],
 			[p, words.length, str]);
-		const out = toStr(M, r);
-		M.ccall('spvcglue_free', null, ['number'], [r]);
-		return out;
+		try {
+			return toStr(M, r);
+		} finally {
+			M.ccall('spvcglue_free', null, ['number'], [r]);
+		}
 	} finally {
 		M._free(p);
 	}

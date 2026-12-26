@@ -48,9 +48,10 @@ async function makeWorker() {
 	loadDir(path.join(headersDir, 'spirv'), '/playground/aclspv-inc/spirv');
 
 	const writeStr = (s) => {
-		const p = M._malloc(s.length + 1);
-		M.HEAPU8.set(Buffer.from(s), p);
-		M.HEAPU8[p + s.length] = 0;
+		const bytes = Buffer.from(s);
+		const p = M._malloc(bytes.length + 1);
+		M.HEAPU8.set(bytes, p);
+		M.HEAPU8[p + bytes.length] = 0;
 		return p;
 	};
 	const readStr = (r) => {
@@ -77,8 +78,9 @@ for (const f of files) {
 	const code = fs.readFileSync(f, 'utf8');
 	const { M, writeStr, readStr } = await makeWorker();
 	const pCode = writeStr(code), pArgv = writeStr(argv);
+	let r = 0;
 	try {
-		const r = M.ccall('worker_compile', 'number',
+		r = M.ccall('worker_compile', 'number',
 			['number','number','number','number','number','number','number'],
 			[pCode, pArgv, 1, 1, +(process.env.VER||3), 0, 1]);
 		const res = JSON.parse(readStr(r));
@@ -96,6 +98,10 @@ for (const f of files) {
 	} catch (e) {
 		badCount++;
 		console.log(`CRASH ${path.basename(f)}: ${e.message}`);
+	} finally {
+		if (r) M.ccall('worker_free', null, ['number'], [r]);
+		M._free(pCode);
+		M._free(pArgv);
 	}
 }
 console.log(`\n${okCount} ok, ${badCount} failed/crashed`);

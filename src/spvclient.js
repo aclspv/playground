@@ -27,9 +27,11 @@ export async function disassemble(words) {
 	for (let i = 0; i < words.length; i++) view[i] = words[i] >>> 0;
 	try {
 		const r = M.ccall('spvglue_dis', 'number', ['number', 'number'], [p, words.length]);
-		const text = toStr(M, r);
-		M.ccall('spvglue_free', null, ['number'], [r]);
-		return text;
+		try {
+			return toStr(M, r);
+		} finally {
+			M.ccall('spvglue_free', null, ['number'], [r]);
+		}
 	} finally {
 		M._free(p);
 	}
@@ -42,9 +44,11 @@ export async function validate(words) {
 	for (let i = 0; i < words.length; i++) view[i] = words[i] >>> 0;
 	try {
 		const r = M.ccall('spvglue_val', 'number', ['number', 'number'], [p, words.length]);
-		const text = toStr(M, r);
-		M.ccall('spvglue_free', null, ['number'], [r]);
-		return text;
+		try {
+			return toStr(M, r);
+		} finally {
+			M.ccall('spvglue_free', null, ['number'], [r]);
+		}
 	} finally {
 		M._free(p);
 	}

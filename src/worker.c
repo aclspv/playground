@@ -201,9 +201,11 @@ static char* s_compile(const char* c_argv_flat,
 	const char* argv[20];
 	char* argv_buf[20];
 	int argc = 0;
+	int argv_buf_n = 0;
 	int i;
 	int ok = 0;
 	int has_target = 0;
+	int has_wno_implicit = 0;
 
 	memset(&out, 0, sizeof(out));
 	memset(&log, 0, sizeof(log));
@@ -213,13 +215,15 @@ static char* s_compile(const char* c_argv_flat,
 	while(c_argv_flat && *c_argv_flat && argc < 15) {
 		if(!strncmp(c_argv_flat, "-target", 7) || !strncmp(c_argv_flat, "--target", 8))
 			has_target = 1;
+		if(!strncmp(c_argv_flat, "-Wno-implicit-function-declaration", 35))
+			has_wno_implicit = 1;
 		const char* nl = strchr(c_argv_flat, '\n');
 		int n = nl ? (int)(nl - c_argv_flat) : (int)strlen(c_argv_flat);
 		char* a = (char*)malloc((size_t)n + 1);
 		if(!a) break;
 		memcpy(a, c_argv_flat, (size_t)n);
 		a[n] = 0;
-		argv_buf[argc] = a;
+		argv_buf[argv_buf_n++] = a;
 		argv[argc] = a;
 		++argc;
 		c_argv_flat += n + (nl ? 1 : 0);
@@ -232,6 +236,13 @@ static char* s_compile(const char* c_argv_flat,
 		static char target_flag[] = "-target";
 		argv[argc++] = target_flag;
 		argv[argc++] = "x86_64-unknown-linux-gnu";
+	}
+	/* clang does not know aclspv's `__builtin_*` intrinsics, so it reports
+	 * them as implicit function declarations; that clang error must not abort
+	 * a valid shader now that clang diagnostics kill the build. */
+	if(!has_wno_implicit) {
+		static char wno_implicit[] = "-Wno-implicit-function-declaration";
+		argv[argc++] = wno_implicit;
 	}
 	/* aclspv passes source_filename = 0, so the source has to be IN the argv
 	 * or libclang has nothing to parse. the example puts the source first,
@@ -246,7 +257,7 @@ static char* s_compile(const char* c_argv_flat,
 		}
 	}
 
-	ucfg.m_flag0 = (aclspv_wrd_t)c_flag0;
+	ucfg.m_flag0 = (aclspv_wrd_t)c_flag0 | ACLSPV_CTX_FLAG0_KILL_ON_DIAGNOSTICS;
 	ucfg.m_ver_spv = aclspv_ver_spv((aclspv_wrd_t)c_ver_mjr, (aclspv_wrd_t)c_ver_mnr);
 	ucfg.m_mdl_addr = (aclspv_wrd_t)c_mdl_addr;
 	ucfg.m_mdl_mem = (aclspv_wrd_t)c_mdl_mem;
@@ -335,7 +346,7 @@ static char* s_compile(const char* c_argv_flat,
 
 	free(out.m_base);
 	free(log.m_base);
-	for(i = 0; i < argc; ++i) free(argv_buf[i]);
+	for(i = 0; i < argv_buf_n; ++i) free(argv_buf[i]);
 	return json;
 }
 
@@ -373,6 +384,7 @@ int worker_selftest(const char* c_inc) {
 		"#include <aclspv-dev/storage_class.h>\n"
 		"#include <aclspv-dev/flt.h>\n"
 		"#include <aclspv-dev/vec.h>\n"
+		"typedef __vec(f32, 4) f32x4;\n"
 		"_Fragment\n"
 		"void fs(_Location0 _Input f32x4* in0, _Location0 _Output f32x4* out0) { *out0 = *in0; }\n";
 	char argv[512];
@@ -443,7 +455,10 @@ int worker_lsp_open(const char* c_src) {
 }
 
 EMSCRIPTEN_KEEPALIVE
-void worker_lsp_dispose(void) { s_lsp_close(); }
+void worker_lsp_dispose(void) {
+	s_lsp_close();
+	if(s_lsp_idx) { clang_disposeIndex(s_lsp_idx); s_lsp_idx = 0; }
+}
 
 /* the cursor at (line, col), or a null cursor. */
 static CXCursor s_lsp_cursor_at(int c_line, int c_col) {
@@ -1083,6 +1098,7 @@ char* worker_lsp_hover(int c_line, int c_col) {
 	s_buf_puts(&out, "{\"ok\":false}");
 	if(!s_lsp_tu) return out.m_base;
 	if(s_lsp_macro_hover(c_line, c_col, &out)) return out.m_base;
+	out.m_len = 0;
 	s_buf_puts(&out, "{\"ok\":false}");
 	cur = s_lsp_cursor_at(c_line, c_col);
 	if(clang_Cursor_isNull(cur) || clang_isInvalid(clang_getCursorKind(cur)))
